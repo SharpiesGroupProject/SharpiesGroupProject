@@ -41,7 +41,8 @@ else
                 <InputText id="product-unit" class="form-control" @bind-Value="newProduct.DefaultUnit" />
                 <ValidationMessage For="() => newProduct.DefaultUnit" />
             </div>
-            <button type="submit" class="btn btn-primary">Add product</button>
+            <button type="submit" class="btn btn-primary me-2">Add product</button>
+            <button type="button" class="btn btn-secondary" @onclick="CancelAdd">Cancel</button>
         </EditForm>
     </section>
 
@@ -136,17 +137,21 @@ else
                                 <td>@product.Name</td>
                                 <td>@(product.Category ?? "-")</td>
                                 <td>@(product.DefaultUnit ?? "-")</td>
-                                <td class="text-nowrap">
+                                <td>
                                     @if (deletingId == product.Id)
                                     {
-                                        <span class="me-2">Delete "@product.Name"?</span>
-                                        <button type="button" class="btn btn-danger btn-sm me-1" @onclick="DeleteProductAsync">Confirm delete</button>
-                                        <button type="button" class="btn btn-secondary btn-sm" @onclick="CancelDelete">Cancel</button>
+                                        <div class="d-flex flex-wrap gap-1 align-items-center">
+                                            <span class="me-1">Delete "@product.Name"?</span>
+                                            <button type="button" class="btn btn-danger btn-sm" @onclick="DeleteProductAsync">Confirm delete</button>
+                                            <button type="button" class="btn btn-secondary btn-sm" @onclick="CancelDelete">Cancel</button>
+                                        </div>
                                     }
                                     else
                                     {
-                                        <button type="button" class="btn btn-outline-primary btn-sm me-1" aria-label="@($"Edit {product.Name}")" @onclick="() => StartEdit(product)">Edit</button>
-                                        <button type="button" class="btn btn-outline-danger btn-sm" aria-label="@($"Delete {product.Name}")" @onclick="() => StartDelete(product)">Delete</button>
+                                        <div class="d-flex flex-wrap gap-1">
+                                            <button type="button" class="btn btn-outline-primary btn-sm" aria-label="@($"Edit {product.Name}")" @onclick="() => StartEdit(product)">Edit</button>
+                                            <button type="button" class="btn btn-outline-danger btn-sm" aria-label="@($"Delete {product.Name}")" @onclick="() => StartDelete(product)">Delete</button>
+                                        </div>
                                     }
                                 </td>
                             }
@@ -237,6 +242,12 @@ else
             Category = product.Category,
             DefaultUnit = product.DefaultUnit
         };
+    }
+
+    private void CancelAdd()
+    {
+        ClearMessages();
+        newProduct = new ProductDraft();
     }
 
     private void CancelEdit() => editingId = null;
@@ -347,6 +358,7 @@ else
         [StringLength(50, ErrorMessage = "Category must be 50 characters or fewer.")]
         public string? Category { get; set; }
 
+        [Required(ErrorMessage = "Enter a default unit.")]
         [StringLength(50, ErrorMessage = "Default unit must be 50 characters or fewer.")]
         public string? DefaultUnit { get; set; }
     }
