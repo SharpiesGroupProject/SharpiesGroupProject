@@ -107,7 +107,7 @@ The system shall validate required recipe fields (such as title and ingredients)
 
 #### FR-11: View Weekly Meal Planner
 
-The system shall display an interactive 7-day calendar (Monday through Sunday) with Breakfast, Lunch, and Dinner slots for each day.
+The system shall display an interactive 7-day calendar (Sunday through Saturday) with Breakfast, Lunch, and Dinner slots for each day.
 
 #### FR-12: Navigate Between Weeks
 
@@ -250,7 +250,7 @@ The development team should test the main application workflows, including recip
 
 ### 3. Weekly Meal Planner
 
-- The system will display an interactive 7-day calendar view (Monday through Sunday) organized by meal categories (Breakfast, Lunch, Dinner).
+- The system will display an interactive 7-day calendar view (Sunday through Saturday) organized by meal categories (Breakfast, Lunch, Dinner).
 - Users will assign recipes from their library to specific meal slots on any given day.
 - Users will remove, replace, or reschedule meals on the calendar.
 
