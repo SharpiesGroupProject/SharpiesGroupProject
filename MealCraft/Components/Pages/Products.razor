@@ -61,6 +61,37 @@ else
     }
     else
     {
+        <section class="row g-2 mb-3" aria-label="Search and filter products">
+            <div class="col-12 col-md-6">
+                <label for="product-search" class="form-label">Search by name</label>
+                <input id="product-search" type="search" class="form-control" placeholder="Search products"
+                       @bind="searchText" @bind:event="oninput" />
+            </div>
+            <div class="col-12 col-md-4">
+                <label for="product-category-filter" class="form-label">Category</label>
+                <select id="product-category-filter" class="form-select" @bind="categoryFilter">
+                    <option value="">All categories</option>
+                    @foreach (var category in Categories)
+                    {
+                        <option value="@category">@category</option>
+                    }
+                </select>
+            </div>
+            <div class="col-12 col-md-2 d-flex align-items-end">
+                <button type="button" class="btn btn-outline-secondary w-100" @onclick="ClearFilters"
+                        disabled="@(!HasActiveFilters)">Clear</button>
+            </div>
+        </section>
+
+        <p class="text-muted" role="status">Showing @FilteredProducts.Count() of @products.Count products.</p>
+    }
+
+    @if (products.Count > 0 && !FilteredProducts.Any())
+    {
+        <p>No products match your search or filter.</p>
+    }
+    else if (products.Count > 0)
+    {
         <div class="table-responsive">
             <table class="table table-striped align-middle">
                 <thead>
@@ -72,7 +103,7 @@ else
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var product in products)
+                    @foreach (var product in FilteredProducts)
                     {
                         <tr @key="product.Id">
                             @if (editingId == product.Id)
@@ -136,6 +167,27 @@ else
     private string? feedbackMessage;
     private string? errorMessage;
     private string? userId;
+    private string searchText = string.Empty;
+    private string categoryFilter = string.Empty;
+
+    private bool HasActiveFilters => searchText.Length > 0 || categoryFilter.Length > 0;
+
+    private IEnumerable<string> Categories => (products ?? [])
+        .Select(product => product.Category)
+        .OfType<string>()
+        .Distinct(StringComparer.CurrentCultureIgnoreCase)
+        .OrderBy(category => category, StringComparer.CurrentCultureIgnoreCase);
+
+    private IEnumerable<Product> FilteredProducts => (products ?? [])
+        .Where(product => product.Name.Contains(searchText.Trim(), StringComparison.CurrentCultureIgnoreCase))
+        .Where(product => categoryFilter.Length == 0
+            || string.Equals(product.Category, categoryFilter, StringComparison.CurrentCultureIgnoreCase));
+
+    private void ClearFilters()
+    {
+        searchText = string.Empty;
+        categoryFilter = string.Empty;
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -264,6 +316,11 @@ else
             .Where(product => product.UserId == userId)
             .OrderBy(product => product.Name)
             .ToListAsync();
+
+        if (categoryFilter.Length > 0 && !Categories.Contains(categoryFilter, StringComparer.CurrentCultureIgnoreCase))
+        {
+            categoryFilter = string.Empty;
+        }
     }
 
     private async Task<bool> NameExistsAsync(MealCraftDbContext db, string name, int? excludeId)
