@@ -8,6 +8,13 @@ using Microsoft.AspNetCore.Antiforgery;
 
 var builder = WebApplication.CreateBuilder(args);
 
+if (!builder.Environment.IsDevelopment())
+{
+    Microsoft.AspNetCore.Hosting.StaticWebAssets.StaticWebAssetsLoader.UseStaticWebAssets(
+        builder.Environment,
+        builder.Configuration);
+}
+
 // Factory (also registers a scoped context) so Blazor Server components get short-lived contexts.
 // Configure SQLite database. In Azure, set the "Default" connection string to a path under
 // /home (e.g. "Data Source=/home/data/mealcraft.db") so the database survives deployments.
