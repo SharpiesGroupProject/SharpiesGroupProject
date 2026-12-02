@@ -1,0 +1,36 @@
+@media (max-width: 767.98px) {
+    .products-table {
+        font-size: 0.8rem;
+    }
+
+    .products-table th,
+    .products-table td {
+        padding: 0.4rem 0.3rem;
+        overflow-wrap: anywhere;
+    }
+
+    .products-table th {
+        font-size: 0.75rem;
+    }
+
+    .products-table .btn-sm {
+        --bs-btn-padding-y: 0.15rem;
+        --bs-btn-padding-x: 0.4rem;
+        --bs-btn-font-size: 0.75rem;
+    }
+}
+
+@media (max-width: 400px) {
+    .products-table {
+        font-size: 0.72rem;
+    }
+
+    .products-table th {
+        font-size: 0.68rem;
+    }
+
+    .products-table .btn-sm {
+        --bs-btn-padding-x: 0.3rem;
+        --bs-btn-font-size: 0.68rem;
+    }
+}
