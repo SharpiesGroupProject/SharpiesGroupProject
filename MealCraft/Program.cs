@@ -1,6 +1,7 @@
 using MealCraft.Components;
 using MealCraft.Data;
 using MealCraft.Models;
+using MealCraft.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -22,7 +23,9 @@ if (!string.IsNullOrEmpty(databaseDirectory))
 }
 
 builder.Services.AddDbContextFactory<MealCraftDbContext>(options =>
-    options.UseSqlite(connectionString));
+    options.UseSqlite(connectionString, sqliteOptions =>
+        sqliteOptions.UseQuerySplittingBehavior(
+            QuerySplittingBehavior.SplitQuery)));
 
 // Configure ASP.NET Core Identity.
 builder.Services.AddIdentityCore<ApplicationUser>(options =>
@@ -31,7 +34,8 @@ builder.Services.AddIdentityCore<ApplicationUser>(options =>
 })
 .AddRoles<IdentityRole>()
 .AddEntityFrameworkStores<MealCraftDbContext>()
-.AddSignInManager();
+.AddSignInManager()
+.AddDefaultTokenProviders();
 
 // Configure authentication and authorization.
 builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme)
@@ -48,6 +52,8 @@ builder.Services.ConfigureApplicationCookie(options =>
 
 builder.Services.AddAuthorization();
 builder.Services.AddCascadingAuthenticationState();
+// Register the email service
+builder.Services.AddHttpClient<IEmailService, BrevoEmailService>();
 
 // Add services to the container.
 builder.Services.AddRazorComponents()
@@ -55,6 +61,36 @@ builder.Services.AddRazorComponents()
 
 var app = builder.Build();
 
+// Development-only Demo User password restoration command.
+if (args.Contains(
+    "--restore-demo-password",
+    StringComparer.OrdinalIgnoreCase))
+{
+    if (!app.Environment.IsDevelopment())
+    {
+        Console.WriteLine(
+            "Demo User password restoration is only allowed in Development.");
+
+        Environment.ExitCode = 1;
+        return;
+    }
+
+    await using var scope = app.Services.CreateAsyncScope();
+
+    var userManager = scope.ServiceProvider
+        .GetRequiredService<UserManager<ApplicationUser>>();
+
+    var restored = await DemoUserPasswordRestorer.RestoreAsync(
+        userManager,
+        app.Configuration,
+        app.Environment);
+
+    Environment.ExitCode = restored ? 0 : 1;
+
+    return;
+}
+
+// Database seeding functionality.
 await using (var scope = app.Services.CreateAsyncScope())
 {
     var dbContext = scope.ServiceProvider.GetRequiredService<MealCraftDbContext>();
@@ -74,6 +110,21 @@ if (!app.Environment.IsDevelopment())
 }
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 app.UseHttpsRedirection();
+
+// Protect password reset pages from caching
+// and referrer information leakage.
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.StartsWithSegments("/reset-password") ||
+        context.Request.Path.StartsWithSegments("/forgot-password"))
+    {
+        context.Response.Headers["Cache-Control"] = "no-store";
+        context.Response.Headers["Pragma"] = "no-cache";
+        context.Response.Headers["Referrer-Policy"] = "no-referrer";
+    }
+
+    await next(context);
+});
 
 app.UseAuthentication();
 app.UseAuthorization();

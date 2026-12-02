@@ -33,6 +33,9 @@
     private IComponentRenderMode? PageRenderMode =>
         HttpContext?.Request.Path.StartsWithSegments("/login") == true
         || HttpContext?.Request.Path.StartsWithSegments("/logout") == true
+        || HttpContext?.Request.Path.StartsWithSegments("/account") == true
+        || HttpContext?.Request.Path.StartsWithSegments("/forgot-password") == true
+        || HttpContext?.Request.Path.StartsWithSegments("/reset-password") == true
             ? null
             : InteractiveServer;
 }
