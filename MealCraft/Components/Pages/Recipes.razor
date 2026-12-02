@@ -204,18 +204,40 @@
         }
         else
         {
-            <div class="list-group">
-                @foreach (var recipe in recipes)
-                {
-                    <button type="button"
-                            class="list-group-item list-group-item-action @(selectedRecipe == recipe ? "active" : "")"
-                            @onclick="() => SelectRecipe(recipe)"
-                            disabled="@showForm">
-                        <div class="fw-bold">@recipe.Title</div>
-                        <small>@string.Join(", ", recipe.Tags)</small>
-                    </button>
-                }
+            <div class="mb-3">
+                <label for="recipe-search" class="form-label">Search recipes</label>
+                <div class="input-group">
+                    <input id="recipe-search" type="search" class="form-control"
+                           value="@recipeSearch" @oninput="HandleRecipeSearchInput"
+                           placeholder="Search by title, description, tag, or ingredient" />
+                    @if (!string.IsNullOrEmpty(recipeSearch))
+                    {
+                        <button type="button" class="btn btn-outline-secondary" @onclick="ClearRecipeSearch">
+                            Clear
+                        </button>
+                    }
+                </div>
             </div>
+
+            @if (!FilteredRecipes.Any())
+            {
+                <p class="text-muted">No recipes match your search.</p>
+            }
+            else
+            {
+                <div class="list-group">
+                    @foreach (var recipe in FilteredRecipes)
+                    {
+                        <button type="button"
+                                class="list-group-item list-group-item-action @(selectedRecipe == recipe ? "active" : "")"
+                                @onclick="() => SelectRecipe(recipe)"
+                                disabled="@showForm">
+                            <div class="fw-bold">@recipe.Title</div>
+                            <small>@string.Join(", ", recipe.Tags)</small>
+                        </button>
+                    }
+                </div>
+            }
         }
     </div>
 
@@ -298,10 +320,42 @@
     private bool deleteUnusedProducts;
     private string? deleteError;
     private string? userId;
+    private string recipeSearch = string.Empty;
 
     private IEnumerable<Product> FilteredProducts => products
         .Where(product => product.Name.Contains(productSearch, StringComparison.CurrentCultureIgnoreCase))
         .OrderBy(product => product.Name);
+
+    private IEnumerable<Recipe> FilteredRecipes
+    {
+        get
+        {
+            var keywords = recipeSearch.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            return recipes.Where(recipe =>
+            {
+                var searchableText = string.Join(' ',
+                    recipe.Title,
+                    recipe.Description,
+                    recipe.RecipeInstructions,
+                    string.Join(' ', recipe.Tags),
+                    string.Join(' ', recipe.Ingredients.Select(ingredient => ingredient.Name)));
+
+                return keywords.All(keyword =>
+                    searchableText.Contains(keyword, StringComparison.CurrentCultureIgnoreCase));
+            });
+        }
+    }
+
+    private void HandleRecipeSearchInput(ChangeEventArgs args)
+    {
+        recipeSearch = args.Value?.ToString() ?? string.Empty;
+        if (selectedRecipe is not null && !FilteredRecipes.Any(recipe => recipe.Id == selectedRecipe.Id))
+        {
+            selectedRecipe = null;
+        }
+    }
+
+    private void ClearRecipeSearch() => recipeSearch = string.Empty;
 
     protected override async Task OnInitializedAsync()
     {
