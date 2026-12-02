@@ -42,6 +42,12 @@ public class MealCraftDbContext(DbContextOptions<MealCraftDbContext> options) : 
             .HasForeignKey(tag => tag.RecipeId)
             .OnDelete(DeleteBehavior.Cascade);
 
+        modelBuilder.Entity<Product>()
+            .HasOne(product => product.User)
+            .WithMany(user => user.Products)
+            .HasForeignKey(product => product.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
+
         modelBuilder.Entity<Ingredient>()
             .HasOne(ingredient => ingredient.Recipe)
             .WithMany(recipe => recipe.Ingredients)
@@ -84,11 +90,24 @@ public class MealCraftDbContext(DbContextOptions<MealCraftDbContext> options) : 
             .OnDelete(DeleteBehavior.Cascade);
 
         modelBuilder.Entity<GroceryListItem>()
+            .HasOne(item => item.Owner)
+            .WithMany(user => user.GroceryListItems)
+            .HasForeignKey(item => item.OwnerUserId)
+            .IsRequired()
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<GroceryListItem>()
             .HasOne(item => item.Product)
             .WithMany(product => product.GroceryListItems)
             .HasForeignKey(item => item.ProductId)
             .IsRequired(false)
             .OnDelete(DeleteBehavior.SetNull);
+
+        modelBuilder.Entity<StandaloneGroceryItem>()
+            .HasOne(item => item.Owner)
+            .WithMany(user => user.StandaloneGroceryItems)
+            .HasForeignKey(item => item.OwnerUserId)
+            .OnDelete(DeleteBehavior.Cascade);
 
         modelBuilder.Entity<GroceryItemSource>()
             .HasOne(source => source.GroceryListItem)

@@ -86,13 +86,16 @@ public static class DbSeeder
         foreach (var details in productDetails)
         {
             var product = await context.Products
-                .FirstOrDefaultAsync(candidate => candidate.Name == details.Name, cancellationToken);
+                .FirstOrDefaultAsync(
+                    candidate => candidate.UserId == user.Id && candidate.Name == details.Name,
+                    cancellationToken);
 
             if (product is null)
             {
                 product = new Product
                 {
                     Name = details.Name,
+                    UserId = user.Id,
                     DefaultUnit = details.Unit,
                     Category = details.Category
                 };
@@ -226,7 +229,8 @@ public static class DbSeeder
             var groceryItem = await context.GroceryListItems
                 .Include(item => item.Sources)
                 .FirstOrDefaultAsync(
-                    item => item.MealPlanId == mealPlan.Id
+                    item => item.OwnerUserId == user.Id
+                        && item.MealPlanId == mealPlan.Id
                         && item.Name == ingredient.Name
                         && item.Unit == ingredient.Unit
                         && item.ProductId == ingredient.ProductId,
@@ -236,6 +240,7 @@ public static class DbSeeder
             {
                 groceryItem = new GroceryListItem
                 {
+                    OwnerUserId = user.Id,
                     MealPlanId = mealPlan.Id,
                     ProductId = ingredient.ProductId,
                     CreatedAt = DateTime.UtcNow,
