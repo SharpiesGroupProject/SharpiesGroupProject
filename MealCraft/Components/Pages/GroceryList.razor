@@ -139,6 +139,10 @@
                                     <span>@item.Quantity</span>
                                 }
                                 <span class="category-tag">@item.Category</span>
+                                @foreach (var recipeName in item.RecipeNames)
+                                {
+                                    <span class="recipe-tag">Recipe: @recipeName</span>
+                                }
                             </div>
                         </div>
                         <div class="item-actions">
@@ -425,7 +429,8 @@
                     item.Name,
                     item.Quantity,
                     item.Category,
-                    item.IsPurchased))
+                    item.IsPurchased,
+                    []))
                 .ToList();
 
             if (currentMealPlanId is int mealPlanId)
@@ -433,6 +438,9 @@
                 var recipeItems = await dbContext.GroceryListItems
                     .AsNoTracking()
                     .Include(item => item.Product)
+                    .Include(item => item.Sources)
+                        .ThenInclude(source => source.PlannedMeal)
+                            .ThenInclude(meal => meal!.Recipe)
                     .Where(item => item.OwnerUserId == ownerId
                         && item.MealPlanId == mealPlanId
                         && item.SourceType == RecipeItemSourceType
@@ -446,7 +454,14 @@
                     string.IsNullOrWhiteSpace(item.Product?.Category)
                         ? "From recipes"
                         : item.Product?.Category ?? "From recipes",
-                    item.IsPurchased)));
+                    item.IsPurchased,
+                    item.Sources
+                        .Select(source => source.PlannedMeal?.Recipe?.Title)
+                        .Where(title => !string.IsNullOrWhiteSpace(title))
+                        .Select(title => title!.Trim())
+                        .Distinct(StringComparer.CurrentCultureIgnoreCase)
+                        .OrderBy(title => title, StringComparer.CurrentCultureIgnoreCase)
+                        .ToArray())));
             }
 
             items = loadedItems;
@@ -803,5 +818,6 @@
         string Name,
         string Quantity,
         string Category,
-        bool IsPurchased);
+        bool IsPurchased,
+        IReadOnlyList<string> RecipeNames);
 }
