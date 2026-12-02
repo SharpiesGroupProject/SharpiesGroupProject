@@ -25,71 +25,227 @@
     <div class="alert alert-danger" role="alert">@errorMessage</div>
 }
 
-<div class="d-flex align-items-center gap-2 mb-3">
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
     <button class="btn btn-outline-secondary" @onclick="GoToPreviousWeek">&laquo; Previous Week</button>
     <button class="btn btn-outline-secondary" @onclick="GoToCurrentWeek" disabled="@(weekStart == CurrentWeekStart)">This Week</button>
     <button class="btn btn-outline-secondary" @onclick="GoToNextWeek">Next Week &raquo;</button>
-    <span class="ms-3 fw-semibold">@weekStart.ToString("MMM d") - @weekStart.AddDays(6).ToString("MMM d, yyyy")</span>
-</div>
 
-<table class="table table-bordered text-center align-middle">
-    <thead>
-        <tr>
-            <th>Meal</th>
-            @for (var i = 0; i < 7; i++)
+    <div class="week-select">
+        <button type="button" class="btn btn-outline-primary week-select-toggle" @onclick="ToggleWeekDropdown">
+            <span>@weekStart.ToString("MMM d") - @weekStart.AddDays(6).ToString("MMM d, yyyy")</span>
+            @{ var (toggleAllFull, toggleLetters) = GetWeekStatusDisplay(weekStart); }
+            @if (toggleAllFull)
             {
-                var date = weekStart.AddDays(i);
-                <th>@date.ToString("ddd")<br />@date.ToString("M/d")</th>
+                <span class="week-status-check text-success" title="Fully planned">&#10003;</span>
             }
-        </tr>
-    </thead>
-    <tbody>
-        @foreach (var slot in Slots)
+            else
+            {
+                <span class="week-status-letters">
+                    @foreach (var letterStatus in toggleLetters)
+                    {
+                        <span class="@TextClass(letterStatus.Status)">@letterStatus.Letter</span>
+                    }
+                </span>
+            }
+            <span class="caret">@(weekDropdownOpen ? "▲" : "▼")</span>
+        </button>
+
+        @if (weekDropdownOpen)
         {
-            <tr>
-                <th>@slot</th>
-                @for (var i = 0; i < 7; i++)
+            <div class="week-select-panel">
+                @foreach (var week in monthWeeks)
                 {
-                    var date = weekStart.AddDays(i);
-                    var assigned = plannedMeals.TryGetValue((date, slot), out var meal) ? meal : null;
-                    var isEditing = editingCell == (date, slot);
-                    <td>
-                        @if (assigned is not null && !isEditing)
+                    <button type="button" class="week-option @(week == weekStart ? "selected" : "")" @onclick="() => SelectWeek(week)">
+                        <span>@week.ToString("MMM d") - @week.AddDays(6).ToString("MMM d")</span>
+                        @{ var (rowAllFull, rowLetters) = GetWeekStatusDisplay(week); }
+                        @if (rowAllFull)
                         {
-                            <div>@assigned.Recipe.Title</div>
-                            <button class="btn btn-sm btn-outline-secondary me-1 mt-1" @onclick="() => StartEditing(date, slot)">Replace</button>
-                            <button class="btn btn-sm btn-outline-danger mt-1" @onclick="() => RemoveMeal(date, slot)">Remove</button>
+                            <span class="week-status-check text-success" title="Fully planned">&#10003;</span>
                         }
                         else
                         {
-                            <select class="form-select form-select-sm" value="@(assigned?.RecipeId.ToString() ?? "")"
-                                    @onchange="e => AssignRecipe(date, slot, e.Value?.ToString())"
-                                    disabled="@(userId is null || availableRecipes.Count == 0)">
-                                <option value="">-- Select recipe --</option>
-                                @foreach (var r in availableRecipes)
+                            <span class="week-status-letters">
+                                @foreach (var letterStatus in rowLetters)
                                 {
-                                    <option value="@r.Id">@r.Title</option>
+                                    <span class="@TextClass(letterStatus.Status)">@letterStatus.Letter</span>
                                 }
-                            </select>
-                            @if (isEditing)
-                            {
-                                <button class="btn btn-sm btn-link" @onclick="() => editingCell = null">Cancel</button>
-                            }
+                            </span>
                         }
-                    </td>
+                    </button>
+                }
+                <div class="week-option-calendar">
+                    <label for="week-calendar-pick">Select another week from calendar...</label>
+                    <input id="week-calendar-pick" type="date" @onchange="OnCalendarWeekPicked" />
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+<div class="status-cards mb-3">
+    @foreach (var card in StatusCardsData)
+    {
+        var status = GetStatus(card.Planned, card.Total);
+        var percent = card.Total == 0 ? 0 : card.Planned * 100 / card.Total;
+        <div class="status-card @BorderClass(status)">
+            <div class="status-card-label">@card.Label</div>
+            <div class="status-card-pct @TextClass(status)">@percent%</div>
+            <div class="status-card-fraction">@card.Planned / @card.Total</div>
+            <div class="progress status-card-progress">
+                <div class="progress-bar @BarClass(status)" style="width:@(percent)%"></div>
+            </div>
+            <div class="status-card-status @TextClass(status)">@Label(status)</div>
+        </div>
+    }
+</div>
+
+<div class="grocery-link-row mb-3">
+    <a class="btn btn-outline-success btn-sm" href="/grocery-list">Go to Grocery List</a>
+    @if (weekStart != CurrentWeekStart)
+    {
+        <span class="text-muted small ms-2">Note: the grocery list always reflects the current calendar week, not the week shown here.</span>
+    }
+</div>
+
+@if (movingFrom is { } moving && pendingConflict is null)
+{
+    <div class="alert alert-info move-panel">
+        <p class="mb-2">Moving <strong>@FormatSlot(moving.Date, moving.Slot)</strong> to:</p>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <select class="form-select form-select-sm w-auto" @bind="moveTargetDayIndex">
+                @for (var i = 0; i < 7; i++)
+                {
+                    var day = weekStart.AddDays(i);
+                    <option value="@i">@day.ToString("ddd, MMM d")</option>
+                }
+            </select>
+            <select class="form-select form-select-sm w-auto" @bind="moveTargetSlot">
+                @foreach (var slot in Slots)
+                {
+                    <option value="@slot">@slot</option>
+                }
+            </select>
+            <button class="btn btn-sm btn-primary" @onclick="ConfirmMove">Move</button>
+            <button class="btn btn-sm btn-link" @onclick="CancelMove">Cancel</button>
+        </div>
+    </div>
+}
+
+@if (pendingConflict is { } conflict)
+{
+    <div class="alert alert-warning conflict-panel">
+        <p class="mb-2">
+            <strong>@FormatSlot(conflict.TargetDate, conflict.TargetSlot)</strong> already has a meal planned.
+            What would you like to do with <strong>@FormatSlot(conflict.SourceDate, conflict.SourceSlot)</strong>?
+        </p>
+        <div class="d-flex flex-wrap gap-2">
+            <button class="btn btn-sm btn-primary" @onclick='() => ResolveConflict("swap")'>Swap meals</button>
+            <button class="btn btn-sm btn-outline-primary" @onclick='() => ResolveConflict("replace")'>Replace destination</button>
+            <button class="btn btn-sm btn-link" @onclick='() => ResolveConflict("cancel")'>Cancel</button>
+        </div>
+    </div>
+}
+
+<div class="table-responsive">
+    <table class="table table-bordered text-center align-middle">
+        <thead>
+            <tr>
+                <th>Meal</th>
+                @for (var i = 0; i < 7; i++)
+                {
+                    var date = weekStart.AddDays(i);
+                    <th>@date.ToString("ddd")<br />@date.ToString("M/d")</th>
                 }
             </tr>
-        }
-    </tbody>
-</table>
+        </thead>
+        <tbody>
+            @foreach (var slot in Slots)
+            {
+                <tr>
+                    <th>@slot</th>
+                    @for (var i = 0; i < 7; i++)
+                    {
+                        var date = weekStart.AddDays(i);
+                        var assigned = plannedMeals.TryGetValue((date, slot), out var meal) ? meal : null;
+                        var isEditing = editingCell == (date, slot);
+                        <td class="@(dragSource is not null ? "drop-target" : "")"
+                            @ondragover="OnDragOver" @ondragover:preventDefault
+                            @ondrop="() => HandleDrop(date, slot)">
+                            @if (assigned is not null && !isEditing)
+                            {
+                                <div class="assigned-meal" draggable="true"
+                                     @ondragstart="() => dragSource = (date, slot)"
+                                     @ondragend="() => dragSource = null">
+                                    <button type="button" class="btn btn-link p-0 recipe-title-link" @onclick="() => ViewRecipe(assigned.RecipeId)">@assigned.Recipe.Title</button>
+                                </div>
+                                <div class="cell-actions">
+                                    <button class="btn btn-sm btn-outline-secondary mt-1" @onclick="() => StartEditing(date, slot)">Replace</button>
+                                    <button class="btn btn-sm btn-outline-primary mt-1" @onclick="() => StartMove(date, slot)">Move</button>
+                                    <button class="btn btn-sm btn-outline-danger mt-1" @onclick="() => RemoveMeal(date, slot)">Remove</button>
+                                </div>
+                            }
+                            else
+                            {
+                                <select class="form-select form-select-sm" value="@(assigned?.RecipeId.ToString() ?? "")"
+                                        @onchange="e => AssignRecipe(date, slot, e.Value?.ToString())"
+                                        disabled="@(userId is null || availableRecipes.Count == 0)">
+                                    <option value="">-- Select recipe --</option>
+                                    @foreach (var r in availableRecipes)
+                                    {
+                                        <option value="@r.Id">@r.Title</option>
+                                    }
+                                </select>
+                                @if (isEditing)
+                                {
+                                    <button class="btn btn-sm btn-link" @onclick="() => editingCell = null">Cancel</button>
+                                }
+                            }
+                        </td>
+                    }
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
 
 @if (availableRecipes.Count == 0)
 {
     <p class="text-muted">No recipes found. Add recipes in Recipe Management to assign them here.</p>
 }
 
+@if (viewingRecipe is not null)
+{
+    <div class="recipe-modal-backdrop" @onclick="CloseRecipeView">
+        <div class="recipe-modal" @onclick:stopPropagation="true">
+            <div class="recipe-modal-header">
+                <h2>@viewingRecipe.Title</h2>
+                <button type="button" class="btn-close-modal" aria-label="Close" @onclick="CloseRecipeView">&times;</button>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(viewingRecipe.Description))
+            {
+                <p class="recipe-modal-description">@viewingRecipe.Description</p>
+            }
+            <div class="recipe-modal-meta">
+                <span>Prep: @viewingRecipe.PrepMinutes min</span>
+                <span>Cook: @viewingRecipe.CookMinutes min</span>
+                <span>Servings: @viewingRecipe.Servings</span>
+            </div>
+            <h3>Ingredients</h3>
+            <ul>
+                @foreach (var ingredient in viewingRecipe.Ingredients.OrderBy(i => i.DisplayOrder))
+                {
+                    <li>@ingredient.Quantity @ingredient.Unit @ingredient.Name</li>
+                }
+            </ul>
+            <h3>Instructions</h3>
+            <p class="recipe-modal-instructions">@viewingRecipe.RecipeInstructions</p>
+        </div>
+    </div>
+}
+
 @code {
     private static readonly string[] Slots = { "Breakfast", "Lunch", "Dinner" };
+    private const int DaysPerWeek = 7;
 
     private string? userId;
     private List<Recipe> availableRecipes = [];
@@ -97,6 +253,22 @@
     private (DateOnly Date, string Slot)? editingCell;
     private readonly Dictionary<(DateOnly Date, string Slot), PlannedMeal?> plannedMeals = new();
     private string? errorMessage;
+
+    private bool weekDropdownOpen;
+    private List<DateOnly> monthWeeks = [];
+    private readonly Dictionary<(DateOnly WeekStart, string MealType), int> monthStatusCounts = new();
+
+    private (DateOnly Date, string Slot)? dragSource;
+    private (DateOnly Date, string Slot)? movingFrom;
+    private int moveTargetDayIndex;
+    private string moveTargetSlot = Slots[0];
+    private (DateOnly SourceDate, string SourceSlot, DateOnly TargetDate, string TargetSlot)? pendingConflict;
+
+    private Recipe? viewingRecipe;
+
+    private enum PlanStatus { None, Partial, Full }
+
+    private readonly record struct LetterStatus(char Letter, PlanStatus Status);
 
     private static DateOnly CurrentWeekStart => StartOfWeek(DateOnly.FromDateTime(DateTime.Today));
 
@@ -106,6 +278,80 @@
     // of the week, independent of this page's Sunday-first display.
     private static DateTime MealPlanWeekAnchor(DateOnly date) =>
         date.AddDays(-(((int)date.DayOfWeek + 6) % 7)).ToDateTime(TimeOnly.MinValue);
+
+    private List<(string Label, int Planned, int Total)> StatusCardsData => new()
+    {
+        ("All Meals", plannedMeals.Count, Slots.Length * DaysPerWeek),
+        ("Breakfast", plannedMeals.Keys.Count(k => k.Slot == "Breakfast"), DaysPerWeek),
+        ("Lunch", plannedMeals.Keys.Count(k => k.Slot == "Lunch"), DaysPerWeek),
+        ("Dinner", plannedMeals.Keys.Count(k => k.Slot == "Dinner"), DaysPerWeek),
+    };
+
+    private static PlanStatus GetStatus(int planned, int total) => planned switch
+    {
+        0 => PlanStatus.None,
+        var p when p >= total => PlanStatus.Full,
+        _ => PlanStatus.Partial
+    };
+
+    private static string BorderClass(PlanStatus status) => status switch
+    {
+        PlanStatus.Full => "border-success",
+        PlanStatus.Partial => "border-warning",
+        _ => "border-danger"
+    };
+
+    private static string TextClass(PlanStatus status) => status switch
+    {
+        PlanStatus.Full => "text-success",
+        PlanStatus.Partial => "text-warning-emphasis",
+        _ => "text-danger"
+    };
+
+    private static string BarClass(PlanStatus status) => status switch
+    {
+        PlanStatus.Full => "bg-success",
+        PlanStatus.Partial => "bg-warning",
+        _ => "bg-danger"
+    };
+
+    private static string Label(PlanStatus status) => status switch
+    {
+        PlanStatus.Full => "Fully Planned",
+        PlanStatus.Partial => "Partially Planned",
+        _ => "No Planned Meals"
+    };
+
+    private static string FormatSlot(DateOnly date, string slot) => $"{slot} on {date:ddd, MMM d}";
+
+    private (PlanStatus Breakfast, PlanStatus Lunch, PlanStatus Dinner) GetWeekStatus(DateOnly week)
+    {
+        var breakfast = monthStatusCounts.GetValueOrDefault((week, "Breakfast"));
+        var lunch = monthStatusCounts.GetValueOrDefault((week, "Lunch"));
+        var dinner = monthStatusCounts.GetValueOrDefault((week, "Dinner"));
+        return (GetStatus(breakfast, DaysPerWeek), GetStatus(lunch, DaysPerWeek), GetStatus(dinner, DaysPerWeek));
+    }
+
+    private (bool AllFull, LetterStatus[] Letters) GetWeekStatusDisplay(DateOnly week)
+    {
+        var (breakfast, lunch, dinner) = GetWeekStatus(week);
+        var allFull = breakfast == PlanStatus.Full && lunch == PlanStatus.Full && dinner == PlanStatus.Full;
+        return (allFull, new[] { new LetterStatus('B', breakfast), new LetterStatus('L', lunch), new LetterStatus('D', dinner) });
+    }
+
+    private static List<DateOnly> GetWeeksInMonth(DateOnly anyDateInMonth)
+    {
+        var firstOfMonth = new DateOnly(anyDateInMonth.Year, anyDateInMonth.Month, 1);
+        var lastOfMonth = firstOfMonth.AddMonths(1).AddDays(-1);
+        var weeks = new List<DateOnly>();
+        var cursor = StartOfWeek(firstOfMonth);
+        while (cursor <= lastOfMonth)
+        {
+            weeks.Add(cursor);
+            cursor = cursor.AddDays(7);
+        }
+        return weeks;
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -123,6 +369,7 @@
         }
 
         await LoadWeekAsync();
+        await LoadMonthSummaryAsync();
     }
 
     private async Task LoadWeekAsync()
@@ -160,28 +407,238 @@
         }
     }
 
-    private async Task GoToPreviousWeek()
+    private async Task LoadMonthSummaryAsync()
     {
-        weekStart = weekStart.AddDays(-7);
-        editingCell = null;
-        await LoadWeekAsync();
+        monthWeeks = GetWeeksInMonth(weekStart);
+        monthStatusCounts.Clear();
+        if (userId is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await using var db = DbFactory.CreateDbContext();
+            var rangeStart = monthWeeks[0].ToDateTime(TimeOnly.MinValue);
+            var rangeEnd = monthWeeks[^1].AddDays(6).ToDateTime(TimeOnly.MinValue);
+
+            var meals = await db.PlannedMeals
+                .AsNoTracking()
+                .Where(meal => meal.MealPlan.UserId == userId
+                    && meal.MealDate >= rangeStart && meal.MealDate <= rangeEnd)
+                .Select(meal => new { meal.MealDate, meal.MealType })
+                .ToListAsync();
+
+            foreach (var meal in meals)
+            {
+                var weekAnchor = StartOfWeek(DateOnly.FromDateTime(meal.MealDate));
+                var key = (weekAnchor, meal.MealType);
+                monthStatusCounts[key] = monthStatusCounts.GetValueOrDefault(key) + 1;
+            }
+        }
+        catch (DbUpdateException ex)
+        {
+            Logger.LogError(ex, "Failed to load month summary for week {WeekStart}.", weekStart);
+        }
     }
 
-    private async Task GoToNextWeek()
+    private async Task ChangeWeekAsync(DateOnly newWeek)
     {
-        weekStart = weekStart.AddDays(7);
+        weekStart = newWeek;
         editingCell = null;
+        movingFrom = null;
+        pendingConflict = null;
+        weekDropdownOpen = false;
         await LoadWeekAsync();
+        await LoadMonthSummaryAsync();
     }
 
-    private async Task GoToCurrentWeek()
-    {
-        weekStart = CurrentWeekStart;
-        editingCell = null;
-        await LoadWeekAsync();
-    }
+    private Task GoToPreviousWeek() => ChangeWeekAsync(weekStart.AddDays(-7));
+
+    private Task GoToNextWeek() => ChangeWeekAsync(weekStart.AddDays(7));
+
+    private Task GoToCurrentWeek() => ChangeWeekAsync(CurrentWeekStart);
+
+    private Task SelectWeek(DateOnly week) => ChangeWeekAsync(week);
+
+    private Task OnCalendarWeekPicked(ChangeEventArgs e) =>
+        DateOnly.TryParse(e.Value?.ToString(), out var picked)
+            ? ChangeWeekAsync(StartOfWeek(picked))
+            : Task.CompletedTask;
+
+    private void ToggleWeekDropdown() => weekDropdownOpen = !weekDropdownOpen;
 
     private void StartEditing(DateOnly date, string slot) => editingCell = (date, slot);
+
+    private void OnDragOver(DragEventArgs e)
+    {
+    }
+
+    private void StartMove(DateOnly date, string slot)
+    {
+        movingFrom = (date, slot);
+        moveTargetDayIndex = date.DayNumber - weekStart.DayNumber;
+        moveTargetSlot = slot;
+        editingCell = null;
+        pendingConflict = null;
+    }
+
+    private void CancelMove() => movingFrom = null;
+
+    private async Task ConfirmMove()
+    {
+        if (movingFrom is not { } source)
+        {
+            return;
+        }
+
+        movingFrom = null;
+        var targetDate = weekStart.AddDays(moveTargetDayIndex);
+        var targetSlot = moveTargetSlot;
+        if (source.Date == targetDate && source.Slot == targetSlot)
+        {
+            return;
+        }
+
+        await TryMoveAsync(source.Date, source.Slot, targetDate, targetSlot);
+    }
+
+    private async Task HandleDrop(DateOnly targetDate, string targetSlot)
+    {
+        if (dragSource is not { } source)
+        {
+            return;
+        }
+
+        dragSource = null;
+        if (source.Date == targetDate && source.Slot == targetSlot)
+        {
+            return;
+        }
+
+        await TryMoveAsync(source.Date, source.Slot, targetDate, targetSlot);
+    }
+
+    private async Task TryMoveAsync(DateOnly sourceDate, string sourceSlot, DateOnly targetDate, string targetSlot)
+    {
+        var targetOccupied = plannedMeals.TryGetValue((targetDate, targetSlot), out var targetMeal) && targetMeal is not null;
+        if (targetOccupied)
+        {
+            pendingConflict = (sourceDate, sourceSlot, targetDate, targetSlot);
+            return;
+        }
+
+        await MoveMealAsync(sourceDate, sourceSlot, targetDate, targetSlot);
+    }
+
+    private async Task<MealPlan> GetOrCreateMealPlanAsync(MealCraftDbContext db, DateOnly date)
+    {
+        var planWeekStart = MealPlanWeekAnchor(date);
+        var mealPlan = await db.MealPlans
+            .FirstOrDefaultAsync(plan => plan.UserId == userId && plan.WeekStartDate == planWeekStart);
+        if (mealPlan is null)
+        {
+            mealPlan = new MealPlan { UserId = userId!, WeekStartDate = planWeekStart, IsActive = true };
+            db.MealPlans.Add(mealPlan);
+            await db.SaveChangesAsync();
+        }
+        return mealPlan;
+    }
+
+    private async Task MoveMealAsync(DateOnly sourceDate, string sourceSlot, DateOnly targetDate, string targetSlot)
+    {
+        if (userId is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await using var db = DbFactory.CreateDbContext();
+            var sourceMealDate = sourceDate.ToDateTime(TimeOnly.MinValue);
+            var existing = await db.PlannedMeals
+                .FirstOrDefaultAsync(m => m.MealPlan.UserId == userId
+                    && m.MealDate == sourceMealDate && m.MealType == sourceSlot);
+            if (existing is null)
+            {
+                errorMessage = "That meal could not be found. Please refresh and try again.";
+            }
+            else
+            {
+                var targetPlan = await GetOrCreateMealPlanAsync(db, targetDate);
+                existing.MealDate = targetDate.ToDateTime(TimeOnly.MinValue);
+                existing.MealType = targetSlot;
+                existing.MealPlanId = targetPlan.Id;
+                await db.SaveChangesAsync();
+                errorMessage = null;
+            }
+        }
+        catch (DbUpdateException ex)
+        {
+            Logger.LogError(ex, "Failed to move planned meal from {SourceDate} {SourceSlot} to {TargetDate} {TargetSlot}.",
+                sourceDate, sourceSlot, targetDate, targetSlot);
+            errorMessage = "Unable to move that meal. Please try again.";
+        }
+
+        await LoadWeekAsync();
+        await LoadMonthSummaryAsync();
+    }
+
+    private async Task ResolveConflict(string action)
+    {
+        if (pendingConflict is not { } conflict)
+        {
+            return;
+        }
+
+        pendingConflict = null;
+
+        if (action == "cancel" || userId is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await using var db = DbFactory.CreateDbContext();
+            var sourceMealDate = conflict.SourceDate.ToDateTime(TimeOnly.MinValue);
+            var targetMealDate = conflict.TargetDate.ToDateTime(TimeOnly.MinValue);
+
+            var sourceMeal = await db.PlannedMeals
+                .FirstOrDefaultAsync(m => m.MealPlan.UserId == userId
+                    && m.MealDate == sourceMealDate && m.MealType == conflict.SourceSlot);
+            var targetMeal = await db.PlannedMeals
+                .FirstOrDefaultAsync(m => m.MealPlan.UserId == userId
+                    && m.MealDate == targetMealDate && m.MealType == conflict.TargetSlot);
+
+            if (sourceMeal is null || targetMeal is null)
+            {
+                errorMessage = "One of those meals could not be found. Please refresh and try again.";
+            }
+            else if (action == "swap")
+            {
+                (sourceMeal.RecipeId, targetMeal.RecipeId) = (targetMeal.RecipeId, sourceMeal.RecipeId);
+                await db.SaveChangesAsync();
+                errorMessage = null;
+            }
+            else if (action == "replace")
+            {
+                targetMeal.RecipeId = sourceMeal.RecipeId;
+                db.PlannedMeals.Remove(sourceMeal);
+                await db.SaveChangesAsync();
+                errorMessage = null;
+            }
+        }
+        catch (DbUpdateException ex)
+        {
+            Logger.LogError(ex, "Failed to resolve meal conflict between {SourceDate} {SourceSlot} and {TargetDate} {TargetSlot}.",
+                conflict.SourceDate, conflict.SourceSlot, conflict.TargetDate, conflict.TargetSlot);
+            errorMessage = "Unable to update those meals. Please try again.";
+        }
+
+        await LoadWeekAsync();
+        await LoadMonthSummaryAsync();
+    }
 
     private async Task AssignRecipe(DateOnly date, string slot, string? value)
     {
@@ -201,16 +658,7 @@
         try
         {
             await using var db = DbFactory.CreateDbContext();
-            var planWeekStart = MealPlanWeekAnchor(date);
-
-            var mealPlan = await db.MealPlans
-                .FirstOrDefaultAsync(plan => plan.UserId == userId && plan.WeekStartDate == planWeekStart);
-            if (mealPlan is null)
-            {
-                mealPlan = new MealPlan { UserId = userId, WeekStartDate = planWeekStart, IsActive = true };
-                db.MealPlans.Add(mealPlan);
-                await db.SaveChangesAsync();
-            }
+            var mealPlan = await GetOrCreateMealPlanAsync(db, date);
 
             var mealDate = date.ToDateTime(TimeOnly.MinValue);
             var existing = await db.PlannedMeals
@@ -242,6 +690,7 @@
         }
 
         await LoadWeekAsync();
+        await LoadMonthSummaryAsync();
     }
 
     private async Task RemoveMeal(DateOnly date, string slot)
@@ -275,5 +724,25 @@
         }
 
         await LoadWeekAsync();
+        await LoadMonthSummaryAsync();
     }
+
+    private async Task ViewRecipe(int recipeId)
+    {
+        try
+        {
+            await using var db = DbFactory.CreateDbContext();
+            viewingRecipe = await db.Recipes
+                .AsNoTracking()
+                .Include(r => r.Ingredients)
+                .FirstOrDefaultAsync(r => r.Id == recipeId && r.UserId == userId);
+        }
+        catch (DbUpdateException ex)
+        {
+            Logger.LogError(ex, "Failed to load recipe details for recipe {RecipeId}.", recipeId);
+            errorMessage = "Unable to load recipe details. Please try again.";
+        }
+    }
+
+    private void CloseRecipeView() => viewingRecipe = null;
 }
