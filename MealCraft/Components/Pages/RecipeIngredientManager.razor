@@ -19,6 +19,11 @@
         }
         else
         {
+            @if (ingredients.Count == 1)
+            {
+                <p class="form-text">A recipe must have at least one ingredient. Add another before removing this one.</p>
+            }
+
             <ul class="list-group mb-3">
                 @foreach (var ingredient in ingredients)
                 {
@@ -46,7 +51,17 @@
                                     else
                                     {
                                         <button type="button" class="btn btn-outline-primary btn-sm me-1" @onclick="() => StartEdit(ingredient)">Edit</button>
-                                        <button type="button" class="btn btn-outline-danger btn-sm" @onclick="() => StartDelete(ingredient)">Remove</button>
+                                        @if (ingredients.Count > 1)
+                                        {
+                                            <button type="button" class="btn btn-outline-danger btn-sm" @onclick="() => StartDelete(ingredient)">Remove</button>
+                                        }
+                                        else
+                                        {
+                                            <button type="button" class="btn btn-outline-danger btn-sm" disabled
+                                                    title="A recipe must have at least one ingredient.">
+                                                Remove
+                                            </button>
+                                        }
                                     }
                                 </span>
                             </div>
@@ -222,11 +237,17 @@
         await SaveAsync(async db =>
         {
             var ingredient = await db.RecipeIngredients
-                .SingleOrDefaultAsync(candidate => candidate.Id == id && candidate.RecipeId == RecipeId);
-            if (ingredient is not null)
+                .SingleOrDefaultAsync(candidate => candidate.Id == id && candidate.RecipeId == RecipeId)
+                ?? throw new InvalidOperationException("This ingredient no longer exists. Reload the page and try again.");
+            var ingredientCount = await db.RecipeIngredients
+                .CountAsync(candidate => candidate.RecipeId == RecipeId);
+            if (ingredientCount <= 1)
             {
-                db.RecipeIngredients.Remove(ingredient);
+                throw new InvalidOperationException(
+                    "A recipe must have at least one ingredient. Add another ingredient before removing this one.");
             }
+
+            db.RecipeIngredients.Remove(ingredient);
         });
     }
 
@@ -289,7 +310,7 @@
         [StringLength(120)]
         public string Name { get; set; } = string.Empty;
 
-        [Range(typeof(decimal), "0.01", "100000", ErrorMessage = "Quantity must be greater than 0.")]
+        [Range(typeof(decimal), "0.01", "100000", ErrorMessage = "Quantity must be between 0.01 and 100000.")]
         public decimal Quantity { get; set; }
 
         [StringLength(50)]

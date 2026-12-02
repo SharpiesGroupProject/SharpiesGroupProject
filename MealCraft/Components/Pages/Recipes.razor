@@ -627,11 +627,24 @@
             {
                 errors.Add("Add at least one ingredient.");
             }
-            else if (namedIngredients.Any(ingredient =>
-                         !ingredientQuantityInputs.TryGetValue(ingredient, out var quantityInput)
-                         || !TryParseQuantity(quantityInput, out _)))
+            else
             {
-                errors.Add("Enter a valid quantity greater than zero for each ingredient.");
+                if (namedIngredients.Any(ingredient => ingredient.Name.Trim().Length > 120))
+                {
+                    errors.Add("Ingredient names must be 120 characters or fewer.");
+                }
+
+                if (namedIngredients.Any(ingredient => ingredient.Unit.Trim().Length > 50))
+                {
+                    errors.Add("Ingredient units must be 50 characters or fewer.");
+                }
+
+                if (namedIngredients.Any(ingredient =>
+                        !ingredientQuantityInputs.TryGetValue(ingredient, out var quantityInput)
+                        || !TryParseQuantity(quantityInput, out _)))
+                {
+                    errors.Add("Enter a quantity between 0.01 and 100000 for each ingredient.");
+                }
             }
         }
 
@@ -802,7 +815,7 @@
 
         if (!TryParseQuantity(selectedProductQuantityInput, out var quantity))
         {
-            SetFormError("Enter a valid quantity greater than zero.");
+            SetFormError("Enter a quantity between 0.01 and 100000.");
             return;
         }
 
@@ -847,10 +860,13 @@
 
         foreach (var ingredient in newRecipe.Ingredients)
         {
+            ingredient.Name = ingredient.Name.Trim();
+            ingredient.Unit = ingredient.Unit.Trim();
+
             if (!ingredientQuantityInputs.TryGetValue(ingredient, out var quantityInput)
                 || !TryParseQuantity(quantityInput, out var quantity))
             {
-                SetFormError("Enter a valid quantity greater than zero for each ingredient.");
+                SetFormError("Enter a quantity between 0.01 and 100000 for each ingredient.");
                 return;
             }
 
@@ -1093,7 +1109,7 @@
         instructions.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     private static string FormatQuantity(decimal quantity) =>
-        (quantity == 0 ? 1 : quantity).ToString(CultureInfo.CurrentCulture);
+        quantity.ToString(CultureInfo.CurrentCulture);
 
     private static bool TryParseQuantity(string quantityInput, out decimal quantity)
     {
@@ -1108,12 +1124,6 @@
             return false;
         }
 
-        if (quantity == 0)
-        {
-            quantity = 1;
-            return true;
-        }
-
-        return quantity > 0;
+        return quantity >= 0.01m && quantity <= 100000m;
     }
 }
