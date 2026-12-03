@@ -33,6 +33,10 @@
     <div class="week-select">
         <button type="button" class="btn btn-outline-primary week-select-toggle" @onclick="ToggleWeekDropdown">
             <span>@weekStart.ToString("MMM d") - @weekStart.AddDays(6).ToString("MMM d, yyyy")</span>
+            @if (weekStart == activeWeekStart)
+            {
+                <span class="active-week-indicator" title="This is the active week for grocery list generation">&#9733; Active</span>
+            }
             @{ var (toggleAllFull, toggleLetters) = GetWeekStatusDisplay(weekStart); }
             @if (toggleAllFull)
             {
@@ -56,7 +60,13 @@
                 @foreach (var week in monthWeeks)
                 {
                     <button type="button" class="week-option @(week == weekStart ? "selected" : "")" @onclick="() => SelectWeek(week)">
-                        <span>@week.ToString("MMM d") - @week.AddDays(6).ToString("MMM d")</span>
+                        <span>
+                            @week.ToString("MMM d") - @week.AddDays(6).ToString("MMM d")
+                            @if (week == activeWeekStart)
+                            {
+                                <span class="active-week-indicator" title="This is the active week for grocery list generation">&#9733; Active</span>
+                            }
+                        </span>
                         @{ var (rowAllFull, rowLetters) = GetWeekStatusDisplay(week); }
                         @if (rowAllFull)
                         {
@@ -101,9 +111,18 @@
 
 <div class="grocery-link-row mb-3">
     <a class="btn btn-outline-success btn-sm" href="/grocery-list">Go to Grocery List</a>
-    @if (weekStart != CurrentWeekStart)
+    @if (weekStart == activeWeekStart)
     {
-        <span class="text-muted small ms-2">Note: the grocery list always reflects the current calendar week, not the week shown here.</span>
+        <span class="badge active-week-badge ms-2">&#9733; This is the active week for grocery list generation</span>
+    }
+    else
+    {
+        <span class="text-muted small ms-2">
+            Active week for grocery list: @activeWeekStart.ToString("MMM d") - @activeWeekStart.AddDays(6).ToString("MMM d")
+        </span>
+        <button type="button" class="btn btn-outline-primary btn-sm ms-2" @onclick="() => SetActiveWeek(weekStart)">
+            Set this week as active
+        </button>
     }
 </div>
 
@@ -255,6 +274,7 @@
     private string? errorMessage;
 
     private bool weekDropdownOpen;
+    private DateOnly activeWeekStart = CurrentWeekStart;
     private List<DateOnly> monthWeeks = [];
     private readonly Dictionary<(DateOnly WeekStart, string MealType), int> monthStatusCounts = new();
 
@@ -370,6 +390,79 @@
 
         await LoadWeekAsync();
         await LoadMonthSummaryAsync();
+        await LoadActiveWeekAsync();
+    }
+
+    private async Task LoadActiveWeekAsync()
+    {
+        activeWeekStart = CurrentWeekStart;
+        if (userId is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await using var db = DbFactory.CreateDbContext();
+            var activePlans = await db.MealPlans
+                .Where(plan => plan.UserId == userId && plan.IsActive)
+                .ToListAsync();
+
+            if (activePlans.Count == 1)
+            {
+                activeWeekStart = StartOfWeek(DateOnly.FromDateTime(activePlans[0].WeekStartDate));
+            }
+            else if (activePlans.Count > 1)
+            {
+                // Plans created before active-week designation existed were all marked
+                // active. Clear that ambiguity so the current week becomes the default
+                // until the user explicitly designates one.
+                foreach (var plan in activePlans)
+                {
+                    plan.IsActive = false;
+                }
+                await db.SaveChangesAsync();
+            }
+        }
+        catch (DbUpdateException ex)
+        {
+            Logger.LogError(ex, "Failed to load the active grocery week.");
+        }
+    }
+
+    private async Task SetActiveWeek(DateOnly week)
+    {
+        if (userId is null || week == activeWeekStart)
+        {
+            return;
+        }
+
+        try
+        {
+            await using var db = DbFactory.CreateDbContext();
+            var previouslyActive = await db.MealPlans
+                .Where(plan => plan.UserId == userId && plan.IsActive)
+                .ToListAsync();
+            foreach (var plan in previouslyActive)
+            {
+                plan.IsActive = false;
+            }
+
+            // week is the Sunday-based display anchor; GetOrCreateMealPlanAsync resolves the
+            // Monday-anchored plan for whatever date it's given, and a bare Sunday resolves
+            // to the *previous* week's Monday, so pass the Monday of this displayed week instead.
+            var targetPlan = await GetOrCreateMealPlanAsync(db, week.AddDays(1));
+            targetPlan.IsActive = true;
+
+            await db.SaveChangesAsync();
+            activeWeekStart = week;
+            errorMessage = null;
+        }
+        catch (DbUpdateException ex)
+        {
+            Logger.LogError(ex, "Failed to set {Week} as the active grocery week.", week);
+            errorMessage = "Unable to set that week as the active grocery week. Please try again.";
+        }
     }
 
     private async Task LoadWeekAsync()
@@ -538,7 +631,7 @@
             .FirstOrDefaultAsync(plan => plan.UserId == userId && plan.WeekStartDate == planWeekStart);
         if (mealPlan is null)
         {
-            mealPlan = new MealPlan { UserId = userId!, WeekStartDate = planWeekStart, IsActive = true };
+            mealPlan = new MealPlan { UserId = userId!, WeekStartDate = planWeekStart, IsActive = false };
             db.MealPlans.Add(mealPlan);
             await db.SaveChangesAsync();
         }
