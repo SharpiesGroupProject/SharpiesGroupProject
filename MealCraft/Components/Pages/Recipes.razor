@@ -26,6 +26,11 @@
     </div>
 }
 
+@if (!string.IsNullOrEmpty(successMessage))
+{
+    <div class="alert alert-success" role="status">@successMessage</div>
+}
+
 @if (showForm)
 {
     <EditForm Model="newRecipe" OnValidSubmit="SaveRecipeAsync" OnInvalidSubmit="HandleInvalidSubmit"
@@ -394,6 +399,7 @@
     private bool showDeleteOptions;
     private bool deleteUnusedProducts;
     private string? deleteError;
+    private string? successMessage;
     private string? userId;
     private string recipeSearch = string.Empty;
     private string selectedTag = string.Empty;
@@ -653,6 +659,7 @@
 
     private void OpenForm()
     {
+        successMessage = null;
         newRecipe = new Recipe();
         var ingredient = new Ingredient { Quantity = 1 };
         newRecipe.Ingredients.Add(ingredient);
@@ -678,6 +685,7 @@
             return;
         }
 
+        successMessage = null;
         newRecipe = new Recipe
         {
             Id = selectedRecipe.Id,
@@ -718,6 +726,7 @@
 
     private void SelectRecipe(Recipe recipe)
     {
+        successMessage = null;
         selectedRecipe = recipe;
         CancelDelete();
     }
@@ -971,7 +980,9 @@
             await LoadProductsAsync();
             await LoadAvailableTagsAsync();
             selectedRecipe = recipes.Single(recipe => recipe.Id == savedRecipeId);
+            var operationCompleted = isEditing ? "updated" : "added";
             CloseForm();
+            successMessage = $"Recipe {operationCompleted} successfully.";
         }
         catch (DbUpdateException)
         {
@@ -1039,6 +1050,7 @@
             CancelDelete();
             await LoadRecipesAsync();
             await LoadProductsAsync();
+            successMessage = "Recipe deleted successfully.";
         }
         catch (DbUpdateException)
         {

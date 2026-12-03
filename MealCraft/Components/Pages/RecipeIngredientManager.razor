@@ -88,6 +88,10 @@
         {
             <div class="alert alert-danger mt-3" role="alert">@errorMessage</div>
         }
+        @if (successMessage is not null)
+        {
+            <div class="alert alert-success mt-3" role="status">@successMessage</div>
+        }
     }
 </section>
 
@@ -105,6 +109,7 @@
     private int? editingId;
     private int? deletingId;
     private string? errorMessage;
+    private string? successMessage;
 
     private RenderFragment RenderFields(bool suggestProducts) => @<div class="row g-2 mb-2">
         <div class="col-3">
@@ -166,7 +171,7 @@
 
     private async Task AddAsync()
     {
-        await SaveAsync(async db =>
+        await SaveAsync("Ingredient added successfully.", async db =>
         {
             var product = await ResolveProductAsync(db, draft);
             var nextOrder = await db.RecipeIngredients
@@ -188,6 +193,7 @@
 
     private void StartEdit(Ingredient ingredient)
     {
+        successMessage = null;
         editingId = ingredient.Id;
         deletingId = null;
         errorMessage = null;
@@ -209,7 +215,7 @@
     private async Task SaveEditAsync()
     {
         var id = editingId;
-        await SaveAsync(async db =>
+        await SaveAsync("Ingredient updated successfully.", async db =>
         {
             var ingredient = await db.RecipeIngredients
                 .SingleOrDefaultAsync(candidate => candidate.Id == id && candidate.RecipeId == RecipeId)
@@ -225,6 +231,7 @@
 
     private void StartDelete(Ingredient ingredient)
     {
+        successMessage = null;
         deletingId = ingredient.Id;
         errorMessage = null;
     }
@@ -234,7 +241,7 @@
     private async Task DeleteAsync()
     {
         var id = deletingId;
-        await SaveAsync(async db =>
+        await SaveAsync("Ingredient deleted successfully.", async db =>
         {
             var ingredient = await db.RecipeIngredients
                 .SingleOrDefaultAsync(candidate => candidate.Id == id && candidate.RecipeId == RecipeId)
@@ -252,9 +259,10 @@
     }
 
     // Runs one database change, then reloads from SQLite so the list always reflects what was persisted.
-    private async Task SaveAsync(Func<MealCraftDbContext, Task> change)
+    private async Task SaveAsync(string successText, Func<MealCraftDbContext, Task> change)
     {
         errorMessage = null;
+        successMessage = null;
         try
         {
             await using (var db = DbFactory.CreateDbContext())
@@ -266,6 +274,7 @@
             ResetState();
             await LoadAsync();
             await OnChanged.InvokeAsync();
+            successMessage = successText;
         }
         catch (InvalidOperationException ex)
         {
