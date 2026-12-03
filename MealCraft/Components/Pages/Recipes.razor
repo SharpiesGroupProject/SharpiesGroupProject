@@ -12,12 +12,14 @@
 @inject AuthenticationStateProvider AuthenticationStateProvider
 <PageTitle>Recipes - MealCraft</PageTitle>
 
-<h1>Recipe Management</h1>
+<div class="recipe-heading">
+    <h1>Recipe Management</h1>
 
 @if (!showForm)
 {
     <button class="btn btn-primary mb-3" @onclick="OpenForm" disabled="@(userId is null)">Add Recipe</button>
 }
+</div>
 
 @if (userId is null)
 {
@@ -151,19 +153,19 @@
         <p class="form-text">New ingredient names will also be added to the product catalog when you save the recipe.</p>
         @foreach (var ingredient in newRecipe.Ingredients)
         {
-            <div class="row g-2 mb-2" @key="ingredient">
-                <div class="col-3 col-md-2">
+            <div class="ingredient-row mb-2" @key="ingredient">
+                <div class="ingredient-quantity">
                     <input class="form-control" type="text" inputmode="decimal"
                            @bind="ingredientQuantityInputs[ingredient]" @bind:event="oninput" placeholder="Qty (default 1)" />
                 </div>
-                <div class="col-3 col-md-2">
+                <div class="ingredient-unit">
                     <InputText class="form-control" placeholder="Unit" @bind-Value="ingredient.Unit" />
                 </div>
-                <div class="col-4 col-md-6">
+                <div class="ingredient-name">
                     <InputText class="form-control" placeholder="Name *" @bind-Value="ingredient.Name"
                                disabled="@(ingredient.ProductId is not null)" />
                 </div>
-                <div class="col-2">
+                <div class="ingredient-remove">
                     <button type="button" class="btn btn-outline-danger" @onclick="() => RemoveIngredient(ingredient)">Remove</button>
                 </div>
             </div>
@@ -203,22 +205,29 @@
 
 @if (recipes.Count > 0)
 {
-    <section class="mb-4" aria-label="Recipe search and filters">
-        <div class="mb-3">
-            <label for="recipe-search" class="form-label">Search recipes</label>
-            <div class="input-group">
-                <input id="recipe-search" type="search" class="form-control"
-                       value="@recipeSearch" @oninput="HandleRecipeSearchInput"
-                       placeholder="Search by title, description, tag, or ingredient" />
-                @if (!string.IsNullOrEmpty(recipeSearch))
-                {
-                    <button type="button" class="btn btn-outline-secondary" @onclick="ClearRecipeSearch">
-                        Clear
-                    </button>
-                }
-            </div>
+    <div class="mb-3">
+        <label for="recipe-search" class="form-label">Search recipes</label>
+        <div class="input-group">
+            <input id="recipe-search" type="search" class="form-control"
+                   value="@recipeSearch" @oninput="HandleRecipeSearchInput"
+                   placeholder="Search by title, description, tag, or ingredient" />
+            @if (!string.IsNullOrEmpty(recipeSearch))
+            {
+                <button type="button" class="btn btn-outline-secondary" @onclick="ClearRecipeSearch">
+                    Clear
+                </button>
+            }
         </div>
+    </div>
 
+    <button type="button" class="btn btn-primary mb-3" @onclick="ToggleRecipeFilters"
+            aria-expanded="@(showRecipeFilters ? "true" : "false")"
+            aria-controls="recipe-filter-controls">
+        Filters
+    </button>
+
+    <section id="recipe-filter-controls" class="recipe-filters mb-4" aria-label="Recipe filters"
+             hidden="@(!showRecipeFilters)">
         <div class="card card-body mb-3">
             <h2 class="h6">Filter recipes</h2>
             <div class="row g-3">
@@ -290,8 +299,8 @@
     </section>
 }
 
-<div class="row">
-    <div class="col-md-5">
+<div class="recipe-layout">
+    <section class="recipe-list-panel" aria-label="Recipe list">
         @if (recipes.Count == 0)
         {
             <p class="text-muted">No recipes found in the database.</p>
@@ -319,21 +328,25 @@
                 </div>
             }
         }
-    </div>
+    </section>
 
-    <div class="col-md-7">
+    <section class="recipe-detail-panel" aria-label="Selected recipe details">
         @if (selectedRecipe is null)
         {
             <p class="text-muted">Select a recipe to view its details.</p>
         }
         else
         {
-            <h2>@selectedRecipe.Title</h2>
-            <button type="button" class="btn btn-outline-primary btn-sm me-2 mb-3" @onclick="StartEditing">Edit recipe</button>
-            @if (!showForm)
-            {
-                <button type="button" class="btn btn-outline-danger btn-sm mb-3" @onclick="ShowDeleteOptions">Delete recipe</button>
-            }
+            <div class="recipe-detail-heading">
+                <h2>@selectedRecipe.Title</h2>
+                <div class="recipe-detail-actions">
+                    <button type="button" class="btn btn-outline-primary btn-sm" @onclick="StartEditing">Edit recipe</button>
+                    @if (!showForm)
+                    {
+                        <button type="button" class="btn btn-outline-danger btn-sm" @onclick="ShowDeleteOptions">Delete recipe</button>
+                    }
+                </div>
+            </div>
 
             @if (showDeleteOptions)
             {
@@ -358,7 +371,7 @@
             }
 
             <p>@selectedRecipe.Description</p>
-            <p>
+            <p class="recipe-meta">
                 Prep: @selectedRecipe.PrepTimeMinutes min |
                 Cook: @selectedRecipe.CookTimeMinutes min |
                 Serves: @selectedRecipe.Servings
@@ -374,7 +387,7 @@
                 }
             </ol>
         }
-    </div>
+    </section>
 </div>
 
 @code {
@@ -401,6 +414,7 @@
     private string? deleteError;
     private string? successMessage;
     private string? userId;
+    private bool showRecipeFilters;
     private string recipeSearch = string.Empty;
     private string selectedTag = string.Empty;
     private string selectedTimeRange = string.Empty;
@@ -469,6 +483,8 @@
     }
 
     private void HandleFiltersChanged() => ClearSelectedRecipeIfFilteredOut();
+
+    private void ToggleRecipeFilters() => showRecipeFilters = !showRecipeFilters;
 
     private void ToggleMealType(string mealType)
     {
