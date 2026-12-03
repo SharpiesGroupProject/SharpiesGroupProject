@@ -23,8 +23,9 @@
             <p class="grocery-subtitle">A little planning makes every grocery run easier.</p>
         </div>
         <div class="list-date">
-            <span class="date-label">YOUR LIST</span>
-            <strong>This week</strong>
+            <span class="date-label">@(isActiveWeekExplicit ? "ACTIVE WEEK" : "THIS WEEK (DEFAULT)")</span>
+            <strong>@FormatActiveWeekRange()</strong>
+            <a class="change-active-week-link" href="/meal-planner">Change active week</a>
         </div>
     </div>
 
@@ -237,6 +238,8 @@
     private int? editingItemId;
     private int? currentMealPlanId;
     private string? userId;
+    private DateOnly? activeWeekStart;
+    private bool isActiveWeekExplicit;
 
     private int RemainingCount => items.Count(item => !item.IsPurchased);
     private int PurchasedCount => items.Count(item => item.IsPurchased);
@@ -291,6 +294,8 @@
     private async Task<bool> SyncRecipeItemsAsync()
     {
         currentMealPlanId = null;
+        activeWeekStart = null;
+        isActiveWeekExplicit = false;
         if (!TryGetOwnerId(out var ownerId))
         {
             return false;
@@ -299,12 +304,45 @@
         try
         {
             await using var dbContext = await DbContextFactory.CreateDbContextAsync();
-            var weekStart = CurrentWeekStart;
+
+            var activePlans = await dbContext.MealPlans
+                .Where(plan => plan.UserId == ownerId && plan.IsActive)
+                .ToListAsync();
+
+            MealPlan? designatedPlan = null;
+            if (activePlans.Count == 1)
+            {
+                designatedPlan = activePlans[0];
+            }
+            else if (activePlans.Count > 1)
+            {
+                // Plans created before active-week designation existed were all marked
+                // active. Clear that ambiguity so the current week becomes the default
+                // until the user explicitly designates one.
+                foreach (var plan in activePlans)
+                {
+                    plan.IsActive = false;
+                }
+                await dbContext.SaveChangesAsync();
+            }
+
+            DateTime mealPlanWeekStart;
+            if (designatedPlan is not null)
+            {
+                mealPlanWeekStart = designatedPlan.WeekStartDate;
+                isActiveWeekExplicit = true;
+            }
+            else
+            {
+                mealPlanWeekStart = CurrentWeekStart.AddDays(1).ToDateTime(TimeOnly.MinValue);
+            }
+
+            var weekStart = DateOnly.FromDateTime(mealPlanWeekStart).AddDays(-1);
+            activeWeekStart = weekStart;
             var rangeStart = weekStart.ToDateTime(TimeOnly.MinValue);
             var rangeEnd = weekStart.AddDays(7).ToDateTime(TimeOnly.MinValue);
-            var mealPlanWeekStart = weekStart.AddDays(1).ToDateTime(TimeOnly.MinValue);
 
-            var mealPlan = await dbContext.MealPlans
+            var mealPlan = designatedPlan ?? await dbContext.MealPlans
                 .FirstOrDefaultAsync(plan => plan.UserId == ownerId && plan.WeekStartDate == mealPlanWeekStart);
             var plannedMeals = await dbContext.PlannedMeals
                 .Where(meal => meal.MealPlan.UserId == ownerId
@@ -325,7 +363,7 @@
                 {
                     UserId = ownerId,
                     WeekStartDate = mealPlanWeekStart,
-                    IsActive = true
+                    IsActive = false
                 };
                 dbContext.MealPlans.Add(mealPlan);
                 await dbContext.SaveChangesAsync();
@@ -475,6 +513,9 @@
             return false;
         }
     }
+
+    private string FormatActiveWeekRange() =>
+        activeWeekStart is { } week ? $"{week:MMM d} - {week.AddDays(6):MMM d}" : "This week";
 
     private static string FormatQuantity(decimal quantity, string unit)
     {
