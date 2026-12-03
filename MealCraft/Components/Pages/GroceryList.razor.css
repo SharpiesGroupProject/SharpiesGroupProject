@@ -465,6 +465,15 @@
     font-weight: 650;
 }
 
+.recipe-tag {
+    padding: 0.17rem 0.45rem;
+    border-radius: 99px;
+    background: #eaf5ed;
+    color: #39704a;
+    font-size: 0.66rem;
+    font-weight: 650;
+}
+
 .item-actions {
     display: flex;
     align-items: center;

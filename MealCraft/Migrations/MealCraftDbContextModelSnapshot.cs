@@ -653,6 +653,16 @@ namespace MealCraft.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("MealCraft.Models.StandaloneGroceryItem", b =>
+                {
+                    b.HasOne("MealCraft.Models.ApplicationUser", "Owner")
+                        .WithMany("StandaloneGroceryItems")
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("Owner");
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<string>", b =>
                 {
                     b.HasOne("MealCraft.Models.ApplicationUser", null)

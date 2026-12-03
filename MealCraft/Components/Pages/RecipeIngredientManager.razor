@@ -36,7 +36,7 @@
                         else
                         {
                             <div class="d-flex justify-content-between align-items-center">
-                                <span>@FormatQuantity(ingredient.Quantity) @ingredient.Unit @ingredient.Name</span>
+                                <span>@FormatQuantity(ingredient.Quantity) @DisplayUnit(ingredient) @ingredient.Name</span>
                                 <span>
                                     @if (deletingId == ingredient.Id)
                                     {
@@ -106,7 +106,7 @@
                 <datalist id="ingredient-name-suggestions">
                     @foreach (var product in products)
                     {
-                        <option value="@product.Name"></option>
+                        <option value="@product.Name">@product.DefaultUnit</option>
                     }
                 </datalist>
             }
@@ -130,6 +130,7 @@
         await using var db = DbFactory.CreateDbContext();
         ingredients = await db.RecipeIngredients
             .AsNoTracking()
+            .Include(ingredient => ingredient.Product)
             .Where(ingredient => ingredient.RecipeId == RecipeId)
             .OrderBy(ingredient => ingredient.DisplayOrder)
             .ThenBy(ingredient => ingredient.Id)
@@ -165,7 +166,7 @@
                 Product = product,
                 Name = product.Name,
                 Quantity = draft.Quantity,
-                Unit = draft.Unit?.Trim() ?? string.Empty,
+                Unit = ResolveUnit(draft, product),
                 DisplayOrder = nextOrder + 1
             });
         });
@@ -204,7 +205,7 @@
             ingredient.Product = product;
             ingredient.Name = product.Name;
             ingredient.Quantity = draft.Quantity;
-            ingredient.Unit = draft.Unit?.Trim() ?? string.Empty;
+            ingredient.Unit = ResolveUnit(draft, product);
         });
     }
 
@@ -280,6 +281,21 @@
         db.Products.Add(created);
         return created;
     }
+
+    private static string ResolveUnit(IngredientDraft input, Product product)
+    {
+        var unit = input.Unit?.Trim() ?? string.Empty;
+        if (unit.Length == 0)
+        {
+            return product.DefaultUnit ?? string.Empty;
+        }
+
+        product.DefaultUnit ??= unit;
+        return unit;
+    }
+
+    private static string DisplayUnit(Ingredient ingredient) =>
+        string.IsNullOrWhiteSpace(ingredient.Unit) ? ingredient.Product?.DefaultUnit ?? string.Empty : ingredient.Unit;
 
     private static string FormatQuantity(decimal quantity) => quantity.ToString("0.##");
 
