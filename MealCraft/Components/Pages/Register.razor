@@ -41,6 +41,55 @@
                 <ValidationMessage For="() => Input.Email" />
               </div>
 
+              <div class="bg-light border rounded p-3 mb-3">
+
+                  <p class="small mb-2">
+                      By default, your email address will be used as your
+                      username. You may create a custom username if you prefer.
+                  </p>
+
+                  @if (!ShowCustomUsername)
+                  {
+                      <button type="button"
+                              class="btn btn-outline-primary btn-sm"
+                              @onclick="ToggleCustomUsername">
+                          <i class="bi bi-plus-circle me-1"
+                            aria-hidden="true"></i>
+                          Create a Custom Username
+                      </button>
+                  }
+                  else
+                  {
+                      <div class="mb-3">
+                          <label for="username" class="form-label">
+                              Custom Username (Optional)
+                          </label>
+
+                          <InputText type="text"
+                                    class="form-control"
+                                    id="username"
+                                    placeholder="Enter username"
+                                    @bind-Value="Input!.UserName" />
+
+                          <ValidationMessage For="() => Input.UserName" />
+
+                          <div class="form-text">
+                              Leave blank to use your email address.
+                          </div>
+                      </div>
+
+                      <button type="button"
+                              class="btn btn-outline-secondary btn-sm"
+                              @onclick="ToggleCustomUsername">
+                          <i class="bi bi-x-circle me-1"
+                            aria-hidden="true"></i>
+                          Use Email as Username
+                      </button>
+                  }
+
+              </div>
+
+
               <div class="mb-3">
                 <label for="password" class="form-label">Password</label>
                 <InputText type="password" class="form-control" id="password" placeholder="Enter your password" @bind-Value="Input!.Password" />
@@ -71,6 +120,19 @@
     private string? SuccessMessage;
     private List<string> ErrorMessages = new();
 
+    private bool ShowCustomUsername = false;
+
+    private void ToggleCustomUsername()
+    {
+        ShowCustomUsername = !ShowCustomUsername;
+
+        if (!ShowCustomUsername && Input is not null)
+        {
+            Input.UserName = null;
+        }
+    }
+
+
     [SupplyParameterFromForm]
     private RegistrationInput? Input { get; set; }
 
@@ -92,7 +154,9 @@
 
         var user = new ApplicationUser
         {
-            UserName = Input.Email.Trim(),
+            UserName = string.IsNullOrWhiteSpace(Input.UserName)
+                ? Input.Email.Trim()
+                : Input.UserName.Trim(),
             Email = Input.Email.Trim()
         };
 
@@ -112,7 +176,14 @@
 
     private sealed class RegistrationInput
     {
-        [Required(ErrorMessage = "Email is required.")]
+        [StringLength(30, MinimumLength = 3,
+            ErrorMessage = "Username must be between 3 and 30 characters.")]
+
+        [RegularExpression(@"^[a-zA-Z0-9_.-]+$",
+            ErrorMessage = "Username may only contain letters, numbers, underscores, periods, and hyphens.")]
+        public string? UserName { get; set; }
+
+        [Required(ErrorMessage = "Email is required.")]        
         [EmailAddress(ErrorMessage = "Enter a valid email address.")]
         public string Email { get; set; } = string.Empty;
 
