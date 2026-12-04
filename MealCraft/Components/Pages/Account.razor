@@ -80,39 +80,74 @@
 
 								<div class="mb-3">
 									<label for="currentPassword" class="form-label fw-bold">Current Password</label>
-									<InputText type="password"
-											   id="currentPassword"
-											   class="form-control"											
-											   autocomplete="current-password"										   
-											   placeholder="Enter current password"
-											   @bind-Value="Input!.CurrentPassword" />										
+									<div class="d-flex gap-1">
+										<InputText type="password"
+															 id="currentPassword"
+															 class="form-control"                                            
+															 autocomplete="current-password"                                        
+															 placeholder="Enter password"
+															 @bind-Value="Input!.CurrentPassword" />
+
+										<button type="button"
+														class="btn border rounded text-secondary"
+														onclick="togglePasswordVisibility('currentPassword', this)"
+														aria-label="Show password"
+														title="Show password">
+
+											<i class="bi bi-eye" aria-hidden="true"></i>
+										</button>
+									</div>										
 									<ValidationMessage For="() => Input!.CurrentPassword" />
 								</div>
 
 								<div class="mb-3">
 									<label for="newPassword" class="form-label fw-bold">New Password</label>
-									<InputText type="password"
-											   id="newPassword"
-											   class="form-control"
-											   autocomplete="new-password"
-											   placeholder="Enter new password"
-											   @bind-Value="Input!.NewPassword" />
+									<div class="d-flex gap-1">
+										<InputText type="password"
+															 id="newPassword"
+															 class="form-control"
+															 autocomplete="new-password"
+															 placeholder="Enter new password"
+															 @bind-Value="Input!.NewPassword" />
+
+										<button type="button"
+														class="btn border rounded text-secondary"
+														onclick="togglePasswordVisibility('newPassword', this)"
+														aria-label="Show password"
+														title="Show password">
+
+											<i class="bi bi-eye" aria-hidden="true"></i>
+										</button>
+									</div>
 									<ValidationMessage For="() => Input!.NewPassword" />
 								</div>
 
 								<div class="mb-3">
 									<label for="confirmPassword" class="form-label fw-bold">Confirm New Password</label>
-									<InputText type="password"
-											   id="confirmPassword"
-											   class="form-control"
-											   autocomplete="new-password"
-											   placeholder="Confirm new password"
-											@bind-Value="Input!.ConfirmPassword" />
+									<div class="d-flex gap-1">
+										<InputText type="password"
+															 id="confirmPassword"
+															 class="form-control"
+															 autocomplete="new-password"
+															 placeholder="Confirm password"
+															 @bind-Value="Input!.ConfirmPassword" />
+
+										<button type="button"
+														class="btn border rounded text-secondary"
+														onclick="togglePasswordVisibility('confirmPassword', this)"
+														aria-label="Show password"
+														title="Show password">
+
+											<i class="bi bi-eye" aria-hidden="true"></i>
+										</button>
+									</div>
 									<ValidationMessage For="() => Input!.ConfirmPassword" />
 								</div>
 
-							<div class="bg-light border rounded p-3 mb-4">
-								<h3 class="h6 fw-bold">Password Requirements</h3>
+							<div class="bg-light border border-dark-subtle rounded p-3 mb-4 text-secondary">
+								<h3 class="h6 fw-bold fst-italic text-decoration-underline link-offset-2 text-body-tertiary">
+									Password Requirements
+								</h3>
 								<ul class="small mb-0">
 									<li>At least 6 characters</li>
 									<li>At least one uppercase letter</li>

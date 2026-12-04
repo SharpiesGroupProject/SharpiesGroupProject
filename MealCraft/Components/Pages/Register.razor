@@ -36,12 +36,12 @@
               }
 
               <div class="mb-3">
-                <label for="email" class="form-label">Email</label>
+                <label for="email" class="form-label fw-bold">Email</label>
                 <InputText type="email" class="form-control" id="email" placeholder="Enter your email" @bind-Value="Input!.Email" />
                 <ValidationMessage For="() => Input.Email" />
               </div>
 
-              <div class="bg-light border rounded p-3 mb-3">
+              <div class="bg-light bg-opacity-50 border border-secondary-subtle rounded p-3 mb-3">
 
                   <p class="small mb-2">
                       By default, your email address will be used as your
@@ -61,7 +61,7 @@
                   else
                   {
                       <div class="mb-3">
-                          <label for="username" class="form-label">
+                          <label for="username" class="form-label fw-bold">
                               Custom Username (Optional)
                           </label>
 
@@ -91,15 +91,61 @@
 
 
               <div class="mb-3">
-                <label for="password" class="form-label">Password</label>
-                <InputText type="password" class="form-control" id="password" placeholder="Enter your password" @bind-Value="Input!.Password" />
-                <ValidationMessage For="() => Input.Password" />
+                <label for="password" class="form-label fw-bold">Password</label>
+                  <div class="d-flex gap-1">
+                    <InputText  type="password"
+                                id="password"
+                                class="form-control"
+                                autocomplete="new-password"
+                                placeholder="Enter password"
+                                @bind-Value="Input!.Password" />
+
+                    <button type="button"
+                            class="btn border rounded text-secondary"
+                            onclick="togglePasswordVisibility('password', this)"
+                            aria-label="Show password"
+                            title="Show password">
+
+                      <i class="bi bi-eye" aria-hidden="true"></i>
+                    </button>
+                  </div>
+                <ValidationMessage For="() => Input!.Password" />
               </div>
 
               <div class="mb-3">
-                <label for="confirmPassword" class="form-label">Confirm Password</label>
-                <InputText type="password" class="form-control" id="confirmPassword" placeholder="Confirm your password" @bind-Value="Input!.ConfirmPassword" />
-                <ValidationMessage For="() => Input.ConfirmPassword" />
+                <label for="confirmPassword" class="form-label fw-bold">Confirm Password</label>
+                <div class="d-flex gap-1">
+                  <InputText  type="password"
+                              id="confirmPassword"
+                              class="form-control"
+                              autocomplete="new-password"
+                              placeholder="Confirm password"
+                              @bind-Value="Input!.ConfirmPassword" />
+
+                  <button type="button"
+                          class="btn border rounded text-secondary"
+                          onclick="togglePasswordVisibility('confirmPassword', this)"
+                          aria-label="Show password"
+                          title="Show password">
+
+                    <i class="bi bi-eye" aria-hidden="true"></i>
+                  </button>
+                </div>
+                <ValidationMessage For="() => Input!.ConfirmPassword" />
+              </div>
+
+              <!-- Password Requirements -->
+              <div class="bg-light border border-dark-subtle rounded p-3 mb-4 text-secondary">
+                  <h3 class="h6 fw-bold fst-italic text-decoration-underline link-offset-2 text-body-tertiary">
+                      Password Requirements
+                  </h3>
+                  <ul class="small mb-0">
+                      <li>At least 6 characters</li>
+                      <li>At least one uppercase letter</li>
+                      <li>At least one lowercase letter</li>
+                      <li>At least one number</li>
+                      <li>At least one special character</li>
+                  </ul>
               </div>
 
               <button type="submit" class="btn btn-primary w-100">Register</button>
