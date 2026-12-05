@@ -1,0 +1,10 @@
+.account-button-content {
+    margin-top: 3px;
+}
+
+@media (max-width: 600px) {
+
+    .account-button-content {
+        margin-top: 0;
+    }
+}

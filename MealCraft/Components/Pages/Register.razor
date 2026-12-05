@@ -1,6 +1,7 @@
 @page "/register"
 @using System.ComponentModel.DataAnnotations
 @using MealCraft.Models
+@using MealCraft.Data
 @using Microsoft.AspNetCore.Identity
 @inject UserManager<ApplicationUser> UserManager
 
@@ -37,7 +38,7 @@
 
               <div class="mb-3">
                 <label for="email" class="form-label fw-bold">Email</label>
-                <InputText type="email" class="form-control" id="email" placeholder="Enter your email" @bind-Value="Input!.Email" />
+                <InputText type="email" class="form-control" id="email" autocomplete="username" placeholder="Enter your email" @bind-Value="Input!.Email" />
                 <ValidationMessage For="() => Input.Email" />
               </div>
 
@@ -61,13 +62,14 @@
                   else
                   {
                       <div class="mb-3">
-                          <label for="username" class="form-label fw-bold">
+                          <label for="customUsername" class="form-label fw-bold">
                               Custom Username (Optional)
                           </label>
 
                           <InputText type="text"
                                     class="form-control"
-                                    id="username"
+                                    id="customUsername"
+                                    autocomplete="nickname"
                                     placeholder="Enter username"
                                     @bind-Value="Input!.UserName" />
 
@@ -75,6 +77,22 @@
 
                           <div class="form-text">
                               Leave blank to use your email address.
+                          </div>
+
+                          <div class="bg-light border border-dark-subtle rounded p-3 mt-3 mb-3 text-secondary">
+
+                              <h3 class="h6 fw-bold fst-italic text-decoration-underline link-offset-2 text-body-tertiary">
+                                  Custom Username Requirements
+                              </h3>
+
+                              <ul class="small mb-0">
+                                  <li>Between 3 and 30 characters</li>
+                                  <li>Uppercase and lowercase letters are allowed</li>
+                                  <li>Numbers are allowed</li>
+                                  <li>Underscores, periods, and hyphens are allowed</li>
+                                  <li>No spaces or other special characters</li>
+                              </ul>
+
                           </div>
                       </div>
 
@@ -198,12 +216,40 @@
             return;
         }
 
+        var email = Input.Email.Trim();
+
+        var username = string.IsNullOrWhiteSpace(Input.UserName)
+            ? email
+            : Input.UserName.Trim();
+
+        // Prevent registration using the reserved Demo User email.
+        if (string.Equals(
+            email,
+            DbSeeder.DemoEmail,
+            StringComparison.OrdinalIgnoreCase))
+        {
+            ErrorMessages.Add(
+                "This email address is reserved and cannot be used.");
+
+            return;
+        }
+
+        // Prevent registration using the reserved Demo User username.
+        if (string.Equals(
+            username,
+            DbSeeder.DemoName,
+            StringComparison.OrdinalIgnoreCase))
+        {
+            ErrorMessages.Add(
+                "This username is reserved and cannot be used.");
+
+            return;
+        }
+
         var user = new ApplicationUser
         {
-            UserName = string.IsNullOrWhiteSpace(Input.UserName)
-                ? Input.Email.Trim()
-                : Input.UserName.Trim(),
-            Email = Input.Email.Trim()
+            UserName = username,
+            Email = email
         };
 
         var result = await UserManager.CreateAsync(user, Input.Password);
@@ -220,16 +266,11 @@
         }
     }
 
-    private sealed class RegistrationInput
+    private sealed class RegistrationInput : IValidatableObject
     {
-        [StringLength(30, MinimumLength = 3,
-            ErrorMessage = "Username must be between 3 and 30 characters.")]
-
-        [RegularExpression(@"^[a-zA-Z0-9_.-]+$",
-            ErrorMessage = "Username may only contain letters, numbers, underscores, periods, and hyphens.")]
         public string? UserName { get; set; }
 
-        [Required(ErrorMessage = "Email is required.")]        
+        [Required(ErrorMessage = "Email is required.")]
         [EmailAddress(ErrorMessage = "Enter a valid email address.")]
         public string Email { get; set; } = string.Empty;
 
@@ -239,5 +280,35 @@
         [Required(ErrorMessage = "Please confirm your password.")]
         [Compare(nameof(Password), ErrorMessage = "Passwords do not match.")]
         public string ConfirmPassword { get; set; } = string.Empty;
+
+        public IEnumerable<ValidationResult> Validate(
+            ValidationContext validationContext)
+        {
+            var username = UserName?.Trim() ?? string.Empty;
+
+            // An empty custom username means the email
+            // address will be used as the username.
+            if (string.IsNullOrWhiteSpace(username))
+            {
+                yield break;
+            }
+
+            // Validate custom username length.
+            if (username.Length < 3 || username.Length > 30)
+            {
+                yield return new ValidationResult(
+                    "Username must be between 3 and 30 characters.",
+                    new[] { nameof(UserName) });
+            }
+
+            // Validate custom username characters.
+            if (!System.Text.RegularExpressions.Regex.IsMatch(
+                username, @"^[a-zA-Z0-9_.-]+$"))
+            {
+                yield return new ValidationResult(
+                    "Username may only contain letters, numbers, underscores, periods, and hyphens.",
+                    new[] { nameof(UserName) });
+            }
+        }
     }
 }

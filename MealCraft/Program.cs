@@ -140,6 +140,34 @@ if (args.Contains(
     return;
 }
 
+// Development-only Demo User username restoration command.
+if (args.Contains(
+    "--restore-demo-username",
+    StringComparer.OrdinalIgnoreCase))
+{
+    if (!app.Environment.IsDevelopment())
+    {
+        Console.WriteLine(
+            "Demo User username restoration is only allowed in Development.");
+
+        Environment.ExitCode = 1;
+        return;
+    }
+
+    await using var scope = app.Services.CreateAsyncScope();
+
+    var userManager = scope.ServiceProvider
+        .GetRequiredService<UserManager<ApplicationUser>>();
+
+    var restored = await DemoUserUsernameRestorer.RestoreAsync(
+        userManager,
+        app.Environment);
+
+    Environment.ExitCode = restored ? 0 : 1;
+
+    return;
+}
+
 // Database seeding functionality.
 await using (var scope = app.Services.CreateAsyncScope())
 {
