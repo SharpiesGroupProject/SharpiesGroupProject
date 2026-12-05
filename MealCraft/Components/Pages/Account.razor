@@ -5,6 +5,7 @@
 @using System.ComponentModel.DataAnnotations
 @using MealCraft.Models
 @using MealCraft.Data
+@using MealCraft.Services
 @using Microsoft.AspNetCore.Authorization
 @using Microsoft.AspNetCore.Components.Authorization
 @using Microsoft.AspNetCore.Identity
@@ -15,6 +16,7 @@
 @inject SignInManager<ApplicationUser> SignInManager
 @inject NavigationManager Navigation
 @inject MealCraftDbContext DbContext
+@inject AccountDeletionService AccountDeletionService
 
 <PageTitle>Account Management - MealCraft</PageTitle>
 
@@ -30,13 +32,29 @@
 						<hr/>
 						@if (CurrentUser is not null)
 						{
-							<div class="mb-3">
-								<label for="username" class="form-label fw-bold">Username</label>
-								<input id="username" class="form-control bg-light" value="@CurrentUser.UserName" readonly />
+						<div class="mb-3">
+							<div id="username-label" class="form-label fw-bold">
+									Username
 							</div>
+
+							<div id="username"
+									class="form-control bg-light text-break"
+									role="group"
+									aria-labelledby="username-label">
+									@CurrentUser.UserName
+							</div>
+						</div>
 							<div class="mb-0">
-								<label for="email" class="form-label fw-bold">Email Address</label>
-								<input id="email" class="form-control bg-light" value="@CurrentUser.Email" readonly />
+								<div id="email-label" class="form-label fw-bold">
+										Email Address
+								</div>
+
+								<div id="email"
+										class="form-control bg-light text-break"
+										role="group"
+										aria-labelledby="email-label">
+										@CurrentUser.Email
+								</div>
 							</div>
 						}
 						else
@@ -343,12 +361,209 @@
 				</div>
 			</div>
 
+			<!-- Delete Account -->
+			<div id="delete-account-card" class="card shadow-sm border-danger mb-4">
+					<div class="card-body p-4">
+
+							<h2 class="h4 text-danger fw-bold d-flex align-items-center">
+									<i class="bi bi-trash3-fill fs-3 me-3"
+										aria-hidden="true"></i>
+									Delete Account
+							</h2>
+
+							<hr />
+
+							@if (CurrentUser is null)
+							{
+									<div class="alert alert-warning mb-0" role="alert">
+											Account information could not be loaded.
+									</div>
+							}
+							else if (IsDemoUser)
+							{
+									<div class="alert alert-warning" role="alert">
+
+											<h3 class="h6 fw-bold">
+													<i class="bi bi-shield-lock-fill me-1"
+														aria-hidden="true"></i>
+													Protected Demo User Account
+											</h3>
+
+											<p class="mb-0">
+													The MealCraft Demo User account cannot be deleted
+													because it is used for application development
+													and testing.
+											</p>
+
+									</div>
+
+									<div class="d-grid d-sm-flex justify-content-center">
+											<button type="button"
+															class="btn btn-danger"
+															disabled>
+
+													<i class="bi bi-trash3 me-1"
+														aria-hidden="true"></i>
+													Delete My Account
+
+											</button>
+									</div>
+							}
+							else if (!IsDeleteAccountMode)
+							{
+									<p>
+											Permanently delete your MealCraft account
+											and all associated application data.
+									</p>
+
+									<p class="text-danger fw-bold">
+											This action cannot be undone.
+									</p>
+
+									<div class="d-grid d-sm-flex justify-content-center">
+
+											<a href="/account?mode=delete#delete-account-card"
+												data-enhance-nav="false"
+												class="btn btn-danger">
+
+													<i class="bi bi-trash3 me-1"
+														aria-hidden="true"></i>
+													Delete My Account
+
+											</a>
+
+									</div>
+							}
+							else
+							{
+									@if (DeleteErrorMessages.Count > 0)
+									{
+											<div class="alert alert-danger" role="alert">
+													<ul class="mb-0">
+															@foreach (var error in DeleteErrorMessages)
+															{
+																	<li>@error</li>
+															}
+													</ul>
+											</div>
+									}
+
+									<div class="alert alert-danger" role="alert">
+
+											<h3 class="h6 fw-bold">
+													<i class="bi bi-exclamation-triangle-fill me-1"
+														aria-hidden="true"></i>
+													Warning: Permanent Account Deletion
+											</h3>
+
+											<p>
+													Deleting your account will permanently remove:
+											</p>
+
+											<ul>
+													<li>Your MealCraft user account</li>
+													<li>Recipes and recipe ingredients</li>
+													<li>Products</li>
+													<li>Weekly meal plans</li>
+													<li>Grocery lists</li>
+											</ul>
+
+											<p class="fw-bold mb-0">
+													This action cannot be undone.
+											</p>
+
+									</div>
+
+									<EditForm Model="DeleteInput"
+														FormName="delete-account"
+														action="/account?mode=delete#delete-account-card"
+														OnValidSubmit="DeleteAccount"
+														OnInvalidSubmit="HandleInvalidDeleteSubmit">
+
+											<DataAnnotationsValidator />
+
+											<div class="mb-3">
+
+													<label for="deleteCurrentPassword"
+																class="form-label fw-bold">
+															Current Password
+													</label>
+
+													<div class="d-flex gap-1">
+
+															<input type="password"
+																		id="deleteCurrentPassword"
+																		name="DeleteInput.CurrentPassword"
+																		class="form-control"
+																		autocomplete="current-password"
+																		placeholder="Enter password" />
+
+															<button type="button"
+																			class="btn border rounded text-secondary"
+																			onclick="togglePasswordVisibility('deleteCurrentPassword', this)"
+																			aria-label="Show password"
+																			title="Show password">
+
+																	<i class="bi bi-eye"
+																		aria-hidden="true"></i>
+
+															</button>
+
+													</div>
+
+													<ValidationMessage
+															For="() => DeleteInput!.CurrentPassword" />
+
+											</div>
+
+											<div class="form-check mb-4">
+
+													<InputCheckbox id="confirmDeletion"
+																				class="form-check-input"
+																				@bind-Value="DeleteInput!.ConfirmDeletion" />
+
+													<label for="confirmDeletion"
+																class="form-check-label">
+															I understand that my account and all associated
+															data will be permanently deleted.
+													</label>
+
+													<ValidationMessage
+															For="() => DeleteInput!.ConfirmDeletion" />
+
+											</div>
+
+											<div class="d-grid d-sm-flex justify-content-center gap-2">
+
+													<button type="submit"
+																	class="btn btn-danger">
+
+															<i class="bi bi-trash3-fill me-1"
+																aria-hidden="true"></i>
+															Permanently Delete Account
+
+													</button>
+
+													<a href="/account#delete-account-card"
+														data-enhance-nav="false"
+														class="btn btn-secondary">
+															Cancel
+													</a>
+
+											</div>
+
+									</EditForm>
+							}
+
+					</div>				
+			</div>
+
     </div>
   </div>
 </div>
 
 @code {
-    private ApplicationUser? CurrentUser;
+  private ApplicationUser? CurrentUser;
 	private List<string> ErrorMessages = new();
 
 	private List<string> ProfileErrorMessages = new();
@@ -370,10 +585,25 @@
 
 	private bool IsEditAccountMode => Mode == "profile";
 
+	private List<string> DeleteErrorMessages = new();
+
+	[SupplyParameterFromForm(FormName = "delete-account")]
+	private DeleteAccountInput? DeleteInput { get; set; }
+
+	private bool IsDeleteAccountMode => Mode == "delete";
+
+	private bool IsDemoUser =>
+			CurrentUser is not null &&
+			string.Equals(
+					CurrentUser.Email,
+					DbSeeder.DemoEmail,
+					StringComparison.OrdinalIgnoreCase);
+
 	protected override async Task OnInitializedAsync()
 	{
 		Input ??= new();
 		ProfileInput ??= new();
+		DeleteInput ??= new();
 		var authenticationState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
 		CurrentUser = await UserManager.GetUserAsync(authenticationState.User);
 	}
@@ -388,6 +618,15 @@
 	{
 			UsernameChanged = false;
 			ProfileErrorMessages.Clear();
+	}
+		private void HandleInvalidDeleteSubmit()
+	{
+			DeleteErrorMessages.Clear();
+
+			if (DeleteInput is not null)
+			{
+					DeleteInput.CurrentPassword = string.Empty;
+			}
 	}
 
 	private async Task ChangePassword()
@@ -503,6 +742,58 @@
 			await DbContext.Entry(CurrentUser).ReloadAsync();
 	}
 
+	private async Task DeleteAccount()
+	{
+			DeleteErrorMessages.Clear();
+
+			if (CurrentUser is null || DeleteInput is null)
+			{
+					DeleteErrorMessages.Add(
+							"Account information could not be loaded.");
+
+					return;
+			}
+
+			try
+			{
+					var authenticationState =
+							await AuthenticationStateProvider
+									.GetAuthenticationStateAsync();
+
+					var result = await AccountDeletionService.DeleteAccountAsync(
+							authenticationState.User,
+							DeleteInput.CurrentPassword,
+							DeleteInput.ConfirmDeletion);
+
+					if (!result.Succeeded)
+					{
+							DeleteErrorMessages = result.Errors
+									.Select(error => error.Description)
+									.ToList();
+
+							if (CurrentUser is not null)
+							{
+									await DbContext.Entry(CurrentUser).ReloadAsync();
+							}
+
+							return;
+					}
+
+					// Clear the deleted user's authentication cookie.
+					await SignInManager.SignOutAsync();
+
+					// Redirect to the Home page.
+					Navigation.NavigateTo(
+							"/?accountDeleted=true",
+							forceLoad: true);
+			}
+			finally
+			{
+					// Never retain the submitted password.
+					DeleteInput.CurrentPassword = string.Empty;
+			}
+	}
+
 	private sealed class ChangePasswordInput
 	{
 		[Required(ErrorMessage = "Current password is required.")]
@@ -558,4 +849,24 @@
 					}
 			}
 	}
+
+	private sealed class DeleteAccountInput : IValidatableObject
+	{
+			[Required(ErrorMessage = "Current password is required.")]
+			public string CurrentPassword { get; set; } = string.Empty;
+
+			public bool ConfirmDeletion { get; set; }
+
+			public IEnumerable<ValidationResult> Validate(
+					ValidationContext validationContext)
+			{
+					if (!ConfirmDeletion)
+					{
+							yield return new ValidationResult(
+									"You must confirm permanent account deletion.",
+									new[] { nameof(ConfirmDeletion) });
+					}
+			}
+	}
+
 }

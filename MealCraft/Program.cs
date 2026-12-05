@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Components.Authorization;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -71,6 +72,12 @@ builder.Services.AddIdentityCore<ApplicationUser>(options =>
 .AddSignInManager()
 .AddDefaultTokenProviders();
 
+// Revalidate Identity authentication cookies on each request.
+builder.Services.Configure<SecurityStampValidatorOptions>(options =>
+{
+    options.ValidationInterval = TimeSpan.Zero;
+});
+
 // Configure authentication and authorization.
 builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme)
     .AddIdentityCookies();
@@ -105,9 +112,20 @@ if (!string.IsNullOrWhiteSpace(dataProtectionKeyPath))
 // Register the email service
 builder.Services.AddHttpClient<IEmailService, BrevoEmailService>();
 
+// Register the account deletion service.
+builder.Services.AddScoped<AccountDeletionService>();
+
 // Add services to the container.
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
+
+// Revalidate authentication for active Blazor Server sessions.
+builder.Services.AddScoped<
+    AuthenticationStateProvider,
+    IdentityRevalidatingAuthenticationStateProvider>();
+
+// Validate authenticated sessions before protected operations.
+builder.Services.AddScoped<UserSessionService>();
 
 var app = builder.Build();
 

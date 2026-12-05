@@ -65,6 +65,46 @@
     </div>
 }
 
+@if (AccountDeleted)
+{
+    <AuthorizeView>
+        <NotAuthorized>
+
+            <div class="alert alert-success text-center
+                        d-flex flex-column flex-xl-row
+                        justify-content-center align-items-center
+                        gap-2 gap-xl-4"
+                 role="status">
+
+                <div class="fw-bold">
+                    <i class="bi bi-check-circle-fill me-2"
+                       aria-hidden="true"></i>
+                    Account successfully deleted!
+                </div>
+
+                <div class="d-flex align-items-center
+                            justify-content-center gap-2">
+
+                    <i class="bi bi-person-check-fill fs-4"
+                       aria-hidden="true"></i>
+
+                    <span>
+                        Your MealCraft account and associated
+                        application data have been removed.
+                    </span>
+
+                </div>
+
+                <div class="fst-italic">
+                    Thank you for using MealCraft!
+                </div>
+
+            </div>
+
+        </NotAuthorized>
+    </AuthorizeView>
+}
+
 <h1 class="blue-outline fw-bold text-center d-table mx-auto border-top border-bottom border-4 py-2 mb-4 mt-3">MealCraft - <span class="fst-italic">Meal Planning Simplified!</span></h1>
 
 <!-- Welcome Section -->
@@ -263,4 +303,7 @@
 
     [SupplyParameterFromQuery(Name = "logoutSuccess")]
     private bool LogoutSuccess { get; set; }
+
+    [SupplyParameterFromQuery(Name = "accountDeleted")]
+    private bool AccountDeleted { get; set; }
 }

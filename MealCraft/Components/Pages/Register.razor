@@ -3,6 +3,10 @@
 @using MealCraft.Models
 @using MealCraft.Data
 @using Microsoft.AspNetCore.Identity
+@using Microsoft.JSInterop
+@using Microsoft.AspNetCore.Components.Forms
+
+@inject IJSRuntime JS
 @inject UserManager<ApplicationUser> UserManager
 
 <PageTitle>Registration - MealCraft</PageTitle>
@@ -16,8 +20,10 @@
           <div class="card-body p-4">
             <h1 class="h3 text-center mb-4">Registration</h1>
 
-            <EditForm Model="Input" FormName="register" OnValidSubmit="RegisterUser">
-              <DataAnnotationsValidator />
+            <EditForm EditContext="RegistrationEditContext" FormName="register" OnValidSubmit="RegisterUser" OnInvalidSubmit="HandleInvalidSubmit">
+              <DataAnnotationsValidator />              
+              <ValidationSummary class="text-danger" />
+              
 
               @if (!string.IsNullOrEmpty(SuccessMessage))
               {
@@ -116,7 +122,8 @@
                                 class="form-control"
                                 autocomplete="new-password"
                                 placeholder="Enter password"
-                                @bind-Value="Input!.Password" />
+                                @bind-Value="Input!.Password"
+                                @bind-Value:after="RevalidatePasswords" />
 
                     <button type="button"
                             class="btn border rounded text-secondary"
@@ -138,7 +145,8 @@
                               class="form-control"
                               autocomplete="new-password"
                               placeholder="Confirm password"
-                              @bind-Value="Input!.ConfirmPassword" />
+                              @bind-Value="Input!.ConfirmPassword"
+                              @bind-Value:after="RevalidatePasswords" />
 
                   <button type="button"
                           class="btn border rounded text-secondary"
@@ -185,6 +193,9 @@
     private List<string> ErrorMessages = new();
 
     private bool ShowCustomUsername = false;
+    private bool ScrollToResult = false;
+    private EditContext RegistrationEditContext = default!;
+    private bool HasAttemptedRegistration = false;
 
     private void ToggleCustomUsername()
     {
@@ -203,12 +214,16 @@
     protected override void OnInitialized()
     {
         Input ??= new();
+
+        RegistrationEditContext = new EditContext(Input);
     }
 
     private async Task RegisterUser()
     {
         SuccessMessage = null;
         ErrorMessages.Clear();
+
+        ScrollToResult = true;
 
         if (Input is null)
         {
@@ -266,6 +281,15 @@
         }
     }
 
+    private void HandleInvalidSubmit()
+    {
+        SuccessMessage = null;
+        ErrorMessages.Clear();
+
+        HasAttemptedRegistration = true;
+        ScrollToResult = true;
+    }
+
     private sealed class RegistrationInput : IValidatableObject
     {
         public string? UserName { get; set; }
@@ -310,5 +334,31 @@
                     new[] { nameof(UserName) });
             }
         }
+    }
+
+    private void RevalidatePasswords()
+    {
+        if (HasAttemptedRegistration)
+        {
+            RegistrationEditContext.Validate();
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!ScrollToResult)
+        {
+            return;
+        }
+
+        ScrollToResult = false;
+
+        await using var module =
+            await JS.InvokeAsync<IJSObjectReference>(
+                "import",
+                "./js/registration.js");
+
+        await module.InvokeVoidAsync(
+            "scrollToRegistrationResult");
     }
 }

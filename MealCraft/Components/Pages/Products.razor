@@ -7,8 +7,13 @@
 @using Microsoft.EntityFrameworkCore
 @using System.Security.Claims
 @using Microsoft.AspNetCore.Components.Authorization
+@using MealCraft.Services
+
+@inject UserSessionService UserSessionService
+@inject NavigationManager Navigation
 @inject IDbContextFactory<MealCraftDbContext> DbFactory
 @inject AuthenticationStateProvider AuthenticationStateProvider
+@inject ILogger<Products> Logger
 
 <PageTitle>Products - MealCraft</PageTitle>
 
@@ -198,12 +203,34 @@ else
     {
         var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
         userId = authState.User.FindFirstValue(ClaimTypes.NameIdentifier);
-
+        if (!await EnsureValidSessionAsync())
+        {
+            return;
+        }
         await LoadProductsAsync();
+    }
+
+    private async Task<bool> EnsureValidSessionAsync()
+    {
+        if (await UserSessionService.IsValidAsync(userId))
+        {
+            return true;
+        }
+
+        userId = null;
+
+        Navigation.NavigateTo("/login", forceLoad: true);
+
+        return false;
     }
 
     private async Task AddProductAsync()
     {
+        if (!await EnsureValidSessionAsync())
+        {
+            return;
+        }
+
         ClearMessages();
         if (userId is null)
         {
@@ -224,7 +251,26 @@ else
             DefaultUnit = Clean(newProduct.DefaultUnit),
             UserId = userId
         });
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex)
+        {
+            Logger.LogError(ex, "Unable to save product changes.");
+
+            // The account may have been deleted while
+            // the database operation was in progress.
+            if (!await EnsureValidSessionAsync())
+            {
+                return;
+            }
+
+            errorMessage =
+                "Your product changes could not be saved. Please try again.";
+
+            return;
+        }
 
         feedbackMessage = $"{newProduct.Name.Trim()} added.";
         newProduct = new ProductDraft();
@@ -254,6 +300,10 @@ else
 
     private async Task SaveEditAsync()
     {
+        if (!await EnsureValidSessionAsync())
+        {
+            return;
+        }
         ClearMessages();
         await using var db = await DbFactory.CreateDbContextAsync();
         var product = await db.Products.SingleOrDefaultAsync(candidate => candidate.Id == editingId && candidate.UserId == userId);
@@ -274,7 +324,26 @@ else
         product.Name = editDraft.Name.Trim();
         product.Category = Clean(editDraft.Category);
         product.DefaultUnit = Clean(editDraft.DefaultUnit);
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex)
+        {
+            Logger.LogError(ex, "Unable to save product changes.");
+
+            // The account may have been deleted while
+            // the database operation was in progress.
+            if (!await EnsureValidSessionAsync())
+            {
+                return;
+            }
+
+            errorMessage =
+                "Your product changes could not be saved. Please try again.";
+
+            return;
+        }
 
         feedbackMessage = $"{product.Name} updated.";
         editingId = null;
@@ -305,7 +374,27 @@ else
             }
 
             db.Products.Remove(product);
-            await db.SaveChangesAsync();
+            try
+            {
+                await db.SaveChangesAsync();
+            }
+            catch (DbUpdateException ex)
+            {
+                Logger.LogError(ex, "Unable to save product changes.");
+
+                // The account may have been deleted while
+                // the database operation was in progress.
+                if (!await EnsureValidSessionAsync())
+                {
+                    return;
+                }
+
+                errorMessage =
+                    "Your product changes could not be saved. Please try again.";
+
+                return;
+            }
+
             feedbackMessage = $"{product.Name} deleted.";
         }
 
