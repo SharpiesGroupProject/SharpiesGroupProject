@@ -8,6 +8,7 @@
 @using System.Security.Claims
 @using Microsoft.AspNetCore.Components.Authorization
 @using MealCraft.Services
+@using MealCraft.Components.Shared
 
 @inject UserSessionService UserSessionService
 @inject NavigationManager Navigation
@@ -17,7 +18,7 @@
 
 <PageTitle>Products - MealCraft</PageTitle>
 
-<h1>Products</h1>
+<PersonalizedHeading Title="Product Catalog" />
 <p class="text-muted">Your personal product catalog. Products are suggested when you add recipe ingredients.</p>
 
 @if (products is null)

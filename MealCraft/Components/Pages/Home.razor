@@ -27,8 +27,24 @@
 
         </div>
 
-        <div class="text-nowrap">
-            Welcome!!!
+        <div class="fw-bold text-break">
+            <AuthorizeView>
+                <Authorized>
+                    @{
+                        var username = context.User.Identity?.Name;
+                        var displayName = string.IsNullOrWhiteSpace(username)
+                                    || username.Contains('@')
+                                        ? "@user"
+                                        : username;
+                    }
+
+                    <span>Welcome, @displayName!</span>
+                </Authorized>
+
+                <NotAuthorized>
+                    <span>Welcome!!!</span>
+                </NotAuthorized>
+            </AuthorizeView>
         </div>
 
     </div>
@@ -110,9 +126,27 @@
 <!-- Welcome Section -->
 <section class=" text-center bg-light border rounded-3 p-3 p-md-4 mb-4">
 
-    <h2 class="text-primary fw-bold mb-3">
-        Welcome to MealCraft!
-    </h2>
+    <AuthorizeView>
+        <Authorized>
+            @{
+                var username = context.User.Identity?.Name;
+                var displayName = string.IsNullOrWhiteSpace(username)
+                            || username.Contains('@')
+                                ? "@user"
+                                : username;
+                                    }
+
+            <h2 class="text-primary fw-bold mb-3 text-break">
+                <span>Welcome, @displayName!</span>
+            </h2>
+        </Authorized>
+
+        <NotAuthorized>
+            <h2 class="text-primary fw-bold mb-3">
+                Welcome to MealCraft!
+            </h2>
+        </NotAuthorized>
+    </AuthorizeView>
 
     <p class="fs-5 mb-3">
         Manage your recipes, track your regularly purchased products,

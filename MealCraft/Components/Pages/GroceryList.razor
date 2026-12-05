@@ -6,6 +6,7 @@
 @using Microsoft.Data.Sqlite
 @using Microsoft.EntityFrameworkCore
 @using MealCraft.Services
+@using MealCraft.Components.Shared
 
 @inject UserSessionService UserSessionService
 @inject NavigationManager Navigation
@@ -23,7 +24,7 @@
     <div class="grocery-heading">
         <div>
             <p class="grocery-eyebrow">MEALCRAFT <span>/</span> SHOPPING</p>
-            <h1>Grocery list</h1>
+            <PersonalizedHeading Title="Grocery List" />
             <p class="grocery-subtitle">A little planning makes every grocery run easier.</p>
         </div>
         <div class="list-date">
