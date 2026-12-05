@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Components.Authorization;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -71,6 +72,12 @@ builder.Services.AddIdentityCore<ApplicationUser>(options =>
 .AddSignInManager()
 .AddDefaultTokenProviders();
 
+// Revalidate Identity authentication cookies on each request.
+builder.Services.Configure<SecurityStampValidatorOptions>(options =>
+{
+    options.ValidationInterval = TimeSpan.Zero;
+});
+
 // Configure authentication and authorization.
 builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme)
     .AddIdentityCookies();
@@ -105,9 +112,20 @@ if (!string.IsNullOrWhiteSpace(dataProtectionKeyPath))
 // Register the email service
 builder.Services.AddHttpClient<IEmailService, BrevoEmailService>();
 
+// Register the account deletion service.
+builder.Services.AddScoped<AccountDeletionService>();
+
 // Add services to the container.
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
+
+// Revalidate authentication for active Blazor Server sessions.
+builder.Services.AddScoped<
+    AuthenticationStateProvider,
+    IdentityRevalidatingAuthenticationStateProvider>();
+
+// Validate authenticated sessions before protected operations.
+builder.Services.AddScoped<UserSessionService>();
 
 var app = builder.Build();
 
@@ -133,6 +151,34 @@ if (args.Contains(
     var restored = await DemoUserPasswordRestorer.RestoreAsync(
         userManager,
         app.Configuration,
+        app.Environment);
+
+    Environment.ExitCode = restored ? 0 : 1;
+
+    return;
+}
+
+// Development-only Demo User username restoration command.
+if (args.Contains(
+    "--restore-demo-username",
+    StringComparer.OrdinalIgnoreCase))
+{
+    if (!app.Environment.IsDevelopment())
+    {
+        Console.WriteLine(
+            "Demo User username restoration is only allowed in Development.");
+
+        Environment.ExitCode = 1;
+        return;
+    }
+
+    await using var scope = app.Services.CreateAsyncScope();
+
+    var userManager = scope.ServiceProvider
+        .GetRequiredService<UserManager<ApplicationUser>>();
+
+    var restored = await DemoUserUsernameRestorer.RestoreAsync(
+        userManager,
         app.Environment);
 
     Environment.ExitCode = restored ? 0 : 1;

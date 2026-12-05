@@ -6,12 +6,17 @@
 @using Microsoft.EntityFrameworkCore
 @using Microsoft.AspNetCore.Components.Authorization
 @using System.Security.Claims
+@using MealCraft.Services
+@using MealCraft.Components.Shared
+
+@inject UserSessionService UserSessionService
+@inject NavigationManager Navigation
 @inject IDbContextFactory<MealCraftDbContext> DbFactory
 @inject ILogger<MealPlanner> Logger
 @inject AuthenticationStateProvider AuthenticationStateProvider
 
 <PageTitle>Meal Planner - MealCraft</PageTitle>
-<h1>Weekly Meal Planner</h1>
+<PersonalizedHeading Title="Weekly Meal Planner" />
 
 @if (userId is null)
 {
@@ -377,6 +382,10 @@
     {
         var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
         userId = authState.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!await EnsureValidSessionAsync())
+        {
+            return;
+        }
 
         await using var db = DbFactory.CreateDbContext();
         if (userId is not null)
@@ -393,8 +402,27 @@
         await LoadActiveWeekAsync();
     }
 
+    private async Task<bool> EnsureValidSessionAsync()
+    {
+        if (await UserSessionService.IsValidAsync(userId))
+        {
+            return true;
+        }
+
+        userId = null;
+
+        Navigation.NavigateTo("/login", forceLoad: true);
+
+        return false;
+    }
+
     private async Task LoadActiveWeekAsync()
     {
+        if (!await EnsureValidSessionAsync())
+        {
+            return;
+        }
+
         activeWeekStart = CurrentWeekStart;
         if (userId is null)
         {
@@ -426,12 +454,21 @@
         }
         catch (DbUpdateException ex)
         {
+            if (!await EnsureValidSessionAsync())
+            {
+                return;
+            }            
             Logger.LogError(ex, "Failed to load the active grocery week.");
         }
     }
 
     private async Task SetActiveWeek(DateOnly week)
     {
+        if (!await EnsureValidSessionAsync())
+        {
+            return;
+        }
+
         if (userId is null || week == activeWeekStart)
         {
             return;
@@ -460,6 +497,10 @@
         }
         catch (DbUpdateException ex)
         {
+            if (!await EnsureValidSessionAsync())
+            {
+                return;
+            }
             Logger.LogError(ex, "Failed to set {Week} as the active grocery week.", week);
             errorMessage = "Unable to set that week as the active grocery week. Please try again.";
         }
@@ -467,6 +508,11 @@
 
     private async Task LoadWeekAsync()
     {
+        if (!await EnsureValidSessionAsync())
+        {
+            return;
+        }
+
         plannedMeals.Clear();
         if (userId is null)
         {
@@ -495,6 +541,10 @@
         }
         catch (DbUpdateException ex)
         {
+            if (!await EnsureValidSessionAsync())
+            {
+                return;
+            }
             Logger.LogError(ex, "Failed to load planned meals for week {WeekStart}.", weekStart);
             errorMessage = "Unable to load your meal plan. Please try again.";
         }
@@ -502,6 +552,11 @@
 
     private async Task LoadMonthSummaryAsync()
     {
+        if (!await EnsureValidSessionAsync())
+        {
+            return;
+        }
+
         monthWeeks = GetWeeksInMonth(weekStart);
         monthStatusCounts.Clear();
         if (userId is null)
@@ -531,6 +586,10 @@
         }
         catch (DbUpdateException ex)
         {
+            if (!await EnsureValidSessionAsync())
+            {
+                return;
+            }
             Logger.LogError(ex, "Failed to load month summary for week {WeekStart}.", weekStart);
         }
     }
@@ -640,6 +699,11 @@
 
     private async Task MoveMealAsync(DateOnly sourceDate, string sourceSlot, DateOnly targetDate, string targetSlot)
     {
+        if (!await EnsureValidSessionAsync())
+        {
+            return;
+        }
+
         if (userId is null)
         {
             return;
@@ -668,6 +732,10 @@
         }
         catch (DbUpdateException ex)
         {
+            if (!await EnsureValidSessionAsync())
+            {
+                return;
+            }
             Logger.LogError(ex, "Failed to move planned meal from {SourceDate} {SourceSlot} to {TargetDate} {TargetSlot}.",
                 sourceDate, sourceSlot, targetDate, targetSlot);
             errorMessage = "Unable to move that meal. Please try again.";
@@ -679,6 +747,11 @@
 
     private async Task ResolveConflict(string action)
     {
+        if (!await EnsureValidSessionAsync())
+        {
+            return;
+        }
+
         if (pendingConflict is not { } conflict)
         {
             return;
@@ -724,6 +797,10 @@
         }
         catch (DbUpdateException ex)
         {
+            if (!await EnsureValidSessionAsync())
+            {
+                return;
+            }
             Logger.LogError(ex, "Failed to resolve meal conflict between {SourceDate} {SourceSlot} and {TargetDate} {TargetSlot}.",
                 conflict.SourceDate, conflict.SourceSlot, conflict.TargetDate, conflict.TargetSlot);
             errorMessage = "Unable to update those meals. Please try again.";
@@ -735,6 +812,11 @@
 
     private async Task AssignRecipe(DateOnly date, string slot, string? value)
     {
+        if (!await EnsureValidSessionAsync())
+        {
+            return;
+        }
+
         editingCell = null;
 
         if (userId is null || !int.TryParse(value, out var recipeId))
@@ -778,6 +860,10 @@
         }
         catch (DbUpdateException ex)
         {
+            if (!await EnsureValidSessionAsync())
+            {
+                return;
+            }
             Logger.LogError(ex, "Failed to save planned meal for {MealDate} {Slot}.", date, slot);
             errorMessage = "Unable to save that meal. Please try again.";
         }
@@ -788,6 +874,11 @@
 
     private async Task RemoveMeal(DateOnly date, string slot)
     {
+        if (!await EnsureValidSessionAsync())
+        {
+            return;
+        }
+
         editingCell = null;
         if (userId is null)
         {
@@ -812,6 +903,10 @@
         }
         catch (DbUpdateException ex)
         {
+            if (!await EnsureValidSessionAsync())
+            {
+                return;
+            }
             Logger.LogError(ex, "Failed to remove planned meal for {MealDate} {Slot}.", date, slot);
             errorMessage = "Unable to remove that meal. Please try again.";
         }
@@ -822,6 +917,11 @@
 
     private async Task ViewRecipe(int recipeId)
     {
+        if (!await EnsureValidSessionAsync())
+        {
+            return;
+        }
+
         try
         {
             await using var db = DbFactory.CreateDbContext();
@@ -832,6 +932,10 @@
         }
         catch (DbUpdateException ex)
         {
+            if (!await EnsureValidSessionAsync())
+            {
+                return;
+            }
             Logger.LogError(ex, "Failed to load recipe details for recipe {RecipeId}.", recipeId);
             errorMessage = "Unable to load recipe details. Please try again.";
         }

@@ -134,6 +134,111 @@ dotnet watch
 ```
 
 ---
+## Demo User Username Restoration
+
+Restores the Demo User's original username (`DemoUser`) without
+changing its password, registered email address, user ID, or
+associated application data.
+
+**Important:** This command is only permitted in a private local
+Development environment. Never run it against a shared or production
+database.
+
+### Stop MealCraft
+
+Press `Ctrl + C`.
+
+### Restore the Original Username
+
+```powershell
+dotnet run -- --restore-demo-username
+```
+
+Expected successful response:
+
+```
+The Demo User username was successfully restored.
+```
+
+If the username is already restored:
+
+```
+The Demo User is already using its original username.
+```
+
+### Verify the Exit Code
+
+```powershell
+$LASTEXITCODE
+```
+
+- `0` = Successful
+- `1` = Failed or not permitted
+
+### Restart MealCraft
+
+```powershell
+dotnet watch
+```
+
+### Verify Account Information
+
+- Email: `demo@mealcraft.local`
+- Username: `DemoUser`
+- Password: Current Demo User password
+
+Navigate to Account Management to verify that the username has
+been restored.
+
+**Note:** Username restoration does not restore the original
+password. Password restoration must be performed separately
+if needed.
+
+---
+
+## Restore the Demo User's Original Username and Password
+
+Use these commands after testing account management functionality
+when both the Demo User's username and password have been changed.
+
+Stop MealCraft by pressing `Ctrl + C`.
+
+### Restore the Original Password
+
+```powershell
+dotnet run -- --restore-demo-password
+```
+
+### Restore the Original Username
+
+```powershell
+dotnet run -- --restore-demo-username
+```
+
+### Disable the Demo User Email Recipient Override (if enabled)
+
+```powershell
+dotnet user-secrets set "DemoUser:AllowPasswordResetEmailOverride" "false"
+```
+
+### Restart MealCraft
+
+```powershell
+dotnet watch
+```
+
+**Important:** Verify that each restoration command completes
+successfully before restarting MealCraft.
+
+The Demo User's original login information will now be restored,
+provided both restoration commands succeeded. All existing
+application data is preserved.
+
+- Email: `demo@mealcraft.local`
+- Username: `DemoUser`
+- Password: Original password configured in .NET User Secrets
+
+---
 
 ## Demo User Password Reset Email Override
 

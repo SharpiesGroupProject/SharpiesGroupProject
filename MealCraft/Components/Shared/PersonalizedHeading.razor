@@ -1,0 +1,30 @@
+@using Microsoft.AspNetCore.Components.Authorization
+
+<AuthorizeView>
+    <Authorized>
+        @{
+            var username = context.User.Identity?.Name;
+
+            var displayName = string.IsNullOrWhiteSpace(username)
+                || username.Contains('@')
+                    ? "@user"
+                    : username;
+        }
+
+        <h1 class="@CssClass">
+            @(displayName)'s @Title
+        </h1>
+    </Authorized>
+
+    <NotAuthorized>
+        <h1 class="@CssClass">@Title</h1>
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = string.Empty;
+
+    [Parameter]
+    public string CssClass { get; set; } = "text-break";
+}

@@ -5,6 +5,11 @@
 @using MealCraft.Models
 @using Microsoft.Data.Sqlite
 @using Microsoft.EntityFrameworkCore
+@using MealCraft.Services
+@using MealCraft.Components.Shared
+
+@inject UserSessionService UserSessionService
+@inject NavigationManager Navigation
 @inject IDbContextFactory<MealCraftDbContext> DbContextFactory
 @inject ILogger<GroceryList> Logger
 @using System.Globalization
@@ -19,7 +24,7 @@
     <div class="grocery-heading">
         <div>
             <p class="grocery-eyebrow">MEALCRAFT <span>/</span> SHOPPING</p>
-            <h1>Grocery list</h1>
+            <PersonalizedHeading Title="Grocery List" />
             <p class="grocery-subtitle">A little planning makes every grocery run easier.</p>
         </div>
         <div class="list-date">
@@ -258,6 +263,11 @@
     {
         var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
         userId = authState.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!await EnsureValidSessionAsync())
+        {
+            return;
+        }
+
         if (!TryGetOwnerId(out _))
         {
             return;
@@ -265,6 +275,20 @@
 
         await SyncRecipeItemsAsync();
         await LoadItemsAsync();
+    }
+
+    private async Task<bool> EnsureValidSessionAsync()
+    {
+        if (await UserSessionService.IsValidAsync(userId))
+        {
+            return true;
+        }
+
+        userId = null;
+
+        Navigation.NavigateTo("/login", forceLoad: true);
+
+        return false;
     }
 
     private bool TryGetOwnerId(out string ownerId)
@@ -293,6 +317,11 @@
 
     private async Task<bool> SyncRecipeItemsAsync()
     {
+        if (!await EnsureValidSessionAsync())
+        {
+            return false;
+        }
+
         currentMealPlanId = null;
         activeWeekStart = null;
         isActiveWeekExplicit = false;
@@ -437,6 +466,10 @@
         catch (Exception exception) when (exception is SqliteException or DbUpdateException)
         {
             Logger.LogError(exception, "Failed to sync grocery items from the current week's planned recipes.");
+            if (!await EnsureValidSessionAsync())
+            {
+                return false;
+            }
             feedbackMessage = "Unable to update grocery items from your meal plan. Please try again.";
             isValidationError = true;
             return false;
@@ -448,6 +481,11 @@
 
     private async Task<bool> LoadItemsAsync()
     {
+        if (!await EnsureValidSessionAsync())
+        {
+            return false;
+        }
+
         if (!TryGetOwnerId(out var ownerId))
         {
             return false;
@@ -508,6 +546,10 @@
         catch (Exception exception) when (exception is SqliteException or DbUpdateException)
         {
             Logger.LogError(exception, "Failed to load grocery items.");
+            if (!await EnsureValidSessionAsync())
+            {
+                return false;
+            }
             feedbackMessage = "Unable to load your grocery list. Please try again.";
             isValidationError = true;
             return false;
@@ -525,6 +567,11 @@
 
     private async Task SaveItem()
     {
+        if (!await EnsureValidSessionAsync())
+        {
+            return;
+        }
+
         if (!TryGetOwnerId(out var ownerId))
         {
             return;
@@ -584,6 +631,10 @@
         catch (Exception exception) when (exception is SqliteException or DbUpdateException)
         {
             Logger.LogError(exception, "Failed to save a standalone grocery item.");
+            if (!await EnsureValidSessionAsync())
+            {
+                return;
+            }
             feedbackMessage = "Unable to save the grocery item. Please try again.";
             isValidationError = true;
         }
@@ -620,6 +671,11 @@
 
     private async Task DeleteItem(int id)
     {
+        if (!await EnsureValidSessionAsync())
+        {
+            return;
+        }
+
         if (!TryGetOwnerId(out var ownerId))
         {
             return;
@@ -655,6 +711,10 @@
         catch (Exception exception) when (exception is SqliteException or DbUpdateException)
         {
             Logger.LogError(exception, "Failed to delete standalone grocery item {GroceryItemId}.", id);
+            if (!await EnsureValidSessionAsync())
+            {
+                return;
+            }
             feedbackMessage = "Unable to delete the grocery item. Please try again.";
             isValidationError = true;
         }
@@ -662,6 +722,11 @@
 
     private async Task TogglePurchased(GroceryListEntry entry, bool isPurchased)
     {
+        if (!await EnsureValidSessionAsync())
+        {
+            return;
+        }
+
         if (!TryGetOwnerId(out var ownerId))
         {
             return;
@@ -721,6 +786,10 @@
         catch (Exception exception) when (exception is SqliteException or DbUpdateException)
         {
             Logger.LogError(exception, "Failed to update purchase status for grocery item {GroceryItemId}.", entry.Id);
+            if (!await EnsureValidSessionAsync())
+            {
+                return;
+            }
             feedbackMessage = "Unable to update the purchased status. Please try again.";
             isValidationError = true;
         }
@@ -728,6 +797,11 @@
 
     private async Task DismissRecipeItem(int id)
     {
+        if (!await EnsureValidSessionAsync())
+        {
+            return;
+        }
+
         if (!TryGetOwnerId(out var ownerId))
         {
             return;
@@ -764,6 +838,11 @@
         catch (Exception exception) when (exception is SqliteException or DbUpdateException)
         {
             Logger.LogError(exception, "Failed to dismiss recipe grocery item {GroceryItemId}.", id);
+            if (!await EnsureValidSessionAsync())
+            {
+                return;
+            }
+
             feedbackMessage = "Unable to remove the grocery item. Please try again.";
             isValidationError = true;
         }
@@ -771,6 +850,11 @@
 
     private async Task ClearPurchased()
     {
+        if (!await EnsureValidSessionAsync())
+        {
+            return;
+        }
+
         if (!TryGetOwnerId(out var ownerId))
         {
             return;
@@ -820,6 +904,10 @@
         catch (Exception exception) when (exception is SqliteException or DbUpdateException)
         {
             Logger.LogError(exception, "Failed to clear purchased grocery items.");
+            if (!await EnsureValidSessionAsync())
+            {
+                return;
+            }
             feedbackMessage = "Unable to clear purchased items. Please try again.";
             isValidationError = true;
         }

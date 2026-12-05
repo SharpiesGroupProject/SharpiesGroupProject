@@ -62,6 +62,6 @@ h1:focus {
 /* Mobile Placeholder Text Size */
 @media (max-width: 575.98px) {
     .form-control::placeholder {
-        font-size: 0.875rem;
+        font-size: 0.865rem;
     }
 }

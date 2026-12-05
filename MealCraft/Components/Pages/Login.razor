@@ -33,7 +33,7 @@
                         }
 
                         <div class="mb-3">
-                            <label for="email" class="form-label">Email</label>
+                            <label for="email" class="form-label fw-bold">Email</label>
                             <InputText type="email"
                                        class="form-control"
                                        id="email"
@@ -44,13 +44,24 @@
                         </div>
 
                         <div class="mb-3">
-                            <label for="password" class="form-label">Password</label>
-                            <input type="password"
-                                       id="password"
-                                       name="Input.Password"
-                                       class="form-control"
-                                       autocomplete="current-password"
-                                       placeholder="Enter your password" />
+                            <label for="password" class="form-label fw-bold">Password</label>
+                            <div class="d-flex gap-1">
+                                <input  type="password"
+                                        id="password"
+                                        name="Input.Password"
+                                        class="form-control"
+                                        autocomplete="current-password"
+                                        placeholder="Enter your password" />
+
+                                <button type="button"
+                                        class="btn border rounded text-secondary"
+                                        onclick="togglePasswordVisibility('password', this)"
+                                        aria-label="Show password"
+                                        title="Show password">
+
+                                    <i class="bi bi-eye" aria-hidden="true"></i>
+                                </button>
+                            </div>
                             <ValidationMessage For="() => Input!.Password" />
                         </div>
 
