@@ -267,7 +267,9 @@
                 Serves: @selectedRecipe.Servings
             </p>
 
-            <RecipeIngredientManager RecipeId="selectedRecipe.Id" OnChanged="OnIngredientsChangedAsync" />
+            <FormMappingScope Name="@($"recipe-ingredients-{selectedRecipe.Id}")">
+                <RecipeIngredientManager RecipeId="selectedRecipe.Id" OnChanged="OnIngredientsChangedAsync" />
+            </FormMappingScope>
 
             <h3 class="h5">Instructions</h3>
             <ol>
