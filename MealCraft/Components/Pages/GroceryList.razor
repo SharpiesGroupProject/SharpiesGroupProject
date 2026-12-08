@@ -635,6 +635,7 @@
                     }
 
                     var key = CreateGroupKey(ingredient.ProductId, ingredient.Name, unit);
+                    var key = CreateGroupKey(ingredient.ProductId, ingredient.Name, ingredient.Unit);
                     if (!aggregates.TryGetValue(key, out var aggregate))
                     {
                         aggregate = new RecipeGroceryAggregate(
@@ -773,6 +774,7 @@
                         .OrderBy(recipe => recipe.Title, StringComparer.CurrentCultureIgnoreCase)
                         .ToArray(),
                     "")));
+                        .ToArray())));
             }
 
             items = loadedItems;
@@ -1285,6 +1287,7 @@
         bool IsPurchased,
         IReadOnlyList<GroceryRecipeDetails> Recipes,
         string RawQuantity);
+        IReadOnlyList<GroceryRecipeDetails> Recipes);
 
     private sealed record GroceryRecipeDetails(
         int Id,
