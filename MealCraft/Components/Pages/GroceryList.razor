@@ -626,18 +626,26 @@
                         continue;
                     }
 
-                    var key = CreateGroupKey(ingredient.ProductId, ingredient.Name, ingredient.Unit);
+                    var quantity = ingredient.Quantity;
+                    var unit = ingredient.Unit.Trim();
+                    if (GroceryQuantityConverter.TryConvertToGrams(quantity, unit, out var grams))
+                    {
+                        quantity = grams;
+                        unit = "g";
+                    }
+
+                    var key = CreateGroupKey(ingredient.ProductId, ingredient.Name, unit);
                     if (!aggregates.TryGetValue(key, out var aggregate))
                     {
                         aggregate = new RecipeGroceryAggregate(
                             ingredient.ProductId,
                             ingredient.Product?.Name ?? ingredient.Name.Trim(),
-                            ingredient.Unit.Trim(),
+                            unit,
                             0);
                         aggregates.Add(key, aggregate);
                     }
 
-                    aggregate.Quantity += ingredient.Quantity;
+                    aggregate.Quantity += quantity;
                     aggregate.Sources.Add(new GroceryItemSource
                     {
                         PlannedMealId = plannedMeal.Id,
@@ -684,7 +692,10 @@
     }
 
     private static GroceryGroupKey CreateGroupKey(int? productId, string name, string unit) =>
-        new(productId, productId is null ? name.Trim().ToUpperInvariant() : "", unit.Trim().ToUpperInvariant());
+        new(
+            productId,
+            productId is null ? name.Trim().ToUpperInvariant() : "",
+            GroceryQuantityConverter.GetAggregationUnit(unit));
 
     private async Task<bool> LoadItemsAsync()
     {
@@ -710,10 +721,11 @@
                     item.Id,
                     false,
                     item.Name,
-                    item.Quantity,
+                    GroceryQuantityConverter.FormatManualQuantity(item.Quantity),
                     item.Category,
                     item.IsPurchased,
-                    []))
+                    [],
+                    item.Quantity))
                 .ToList();
 
             if (currentMealPlanId is int mealPlanId)
@@ -734,7 +746,7 @@
                     item.Id,
                     true,
                     item.Name,
-                    FormatQuantity(item.Quantity, item.Unit),
+                    GroceryQuantityConverter.FormatRecipeQuantity(item.Quantity, item.Unit),
                     string.IsNullOrWhiteSpace(item.Product?.Category)
                         ? "From recipes"
                         : item.Product?.Category ?? "From recipes",
@@ -759,7 +771,8 @@
                             recipe.RecipeInstructions))
                         .DistinctBy(recipe => recipe.Id)
                         .OrderBy(recipe => recipe.Title, StringComparer.CurrentCultureIgnoreCase)
-                        .ToArray())));
+                        .ToArray(),
+                    "")));
             }
 
             items = loadedItems;
@@ -868,7 +881,7 @@
 
         editingItemId = item.Id;
         itemName = item.Name;
-        itemQuantity = item.Quantity;
+        itemQuantity = item.RawQuantity;
         itemCategory = item.Category;
         feedbackMessage = "";
     }
@@ -1270,7 +1283,8 @@
         string Quantity,
         string Category,
         bool IsPurchased,
-        IReadOnlyList<GroceryRecipeDetails> Recipes);
+        IReadOnlyList<GroceryRecipeDetails> Recipes,
+        string RawQuantity);
 
     private sealed record GroceryRecipeDetails(
         int Id,
