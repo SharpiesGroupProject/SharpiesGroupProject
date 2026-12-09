@@ -2,7 +2,15 @@
 @using MealCraft.Data
 @using MealCraft.Models
 @using Microsoft.EntityFrameworkCore
+@using MealCraft.Services
+@using Microsoft.AspNetCore.Components.Authorization
+@using System.Security.Claims
+
 @inject IDbContextFactory<MealCraftDbContext> DbFactory
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject UserSessionService UserSessionService
+@inject NavigationManager Navigation
+@inject ILogger<RecipeIngredientManager> Logger
 
 <section aria-labelledby="ingredient-manager-heading">
     <h3 id="ingredient-manager-heading" class="h5">Ingredients</h3>
@@ -25,7 +33,8 @@
                     <li class="list-group-item" @key="ingredient.Id">
                         @if (editingId == ingredient.Id)
                         {
-                            <EditForm Model="draft" OnValidSubmit="SaveEditAsync" FormName="@($"editIngredient{ingredient.Id}")">
+                            <EditForm Model="draft" OnValidSubmit="SaveEditAsync"
+                                      FormName="@($"editIngredient-{RecipeId}-{ingredient.Id}")">
                                 <DataAnnotationsValidator />
                                 <ValidationSummary />
                                 @RenderFields(false)
@@ -58,7 +67,8 @@
 
         @if (editingId is null)
         {
-            <EditForm Model="draft" OnValidSubmit="AddAsync" FormName="addIngredient" class="card card-body">
+            <EditForm Model="draft" OnValidSubmit="AddAsync"
+                      FormName="@($"addIngredient-{RecipeId}")" class="card card-body">
                 <DataAnnotationsValidator />
                 <ValidationSummary />
                 <h4 class="h6">Add ingredient</h4>
@@ -125,19 +135,67 @@
         await LoadAsync();
     }
 
+    private async Task<string?> GetValidatedUserIdAsync()
+    {
+        var authState =
+            await AuthenticationStateProvider
+                .GetAuthenticationStateAsync();
+
+        var userId = authState.User.FindFirstValue(
+            ClaimTypes.NameIdentifier);
+
+        if (!await UserSessionService.IsValidAsync(userId))
+        {
+            Navigation.NavigateTo("/login", forceLoad: true);
+            return null;
+        }
+
+        return userId;
+    }   
+
+    private async Task<bool> RecipeBelongsToUserAsync(
+        MealCraftDbContext db,
+        int recipeId,
+        string userId)
+    {
+        return await db.Recipes.AnyAsync(recipe =>
+            recipe.Id == recipeId &&
+            recipe.UserId == userId);
+    }
+
     private async Task LoadAsync()
     {
+        var recipeId = RecipeId;
+        var userId = await GetValidatedUserIdAsync();
+
+        if (userId is null)
+        {
+            return;
+        }
+
         await using var db = DbFactory.CreateDbContext();
+
+        if (!await RecipeBelongsToUserAsync(db, recipeId, userId))
+        {
+            ingredients = [];
+            products = [];
+            errorMessage = "This recipe is no longer available.";
+            return;
+        }
+
         ingredients = await db.RecipeIngredients
             .AsNoTracking()
             .Include(ingredient => ingredient.Product)
-            .Where(ingredient => ingredient.RecipeId == RecipeId)
+            .Where(ingredient =>
+                ingredient.RecipeId == recipeId &&
+                ingredient.Recipe.UserId == userId)
             .OrderBy(ingredient => ingredient.DisplayOrder)
             .ThenBy(ingredient => ingredient.Id)
             .ToListAsync();
+
         products = await db.Products
             .AsNoTracking()
-            .Where(product => db.Recipes.Any(recipe => recipe.Id == RecipeId && recipe.UserId == product.UserId))
+            .Where(product => product.UserId == userId)
             .OrderBy(product => product.Name)
             .ToListAsync();
     }
@@ -152,17 +210,21 @@
 
     private async Task AddAsync()
     {
-        await SaveAsync(async db =>
+        await SaveAsync(async (db, recipeId, userId) =>
         {
-            var product = await ResolveProductAsync(db, draft);
+            var product = await ResolveProductAsync(
+                db, draft, userId);
+
             var nextOrder = await db.RecipeIngredients
-                .Where(ingredient => ingredient.RecipeId == RecipeId)
-                .Select(ingredient => (int?)ingredient.DisplayOrder)
+                .Where(ingredient =>
+                    ingredient.RecipeId == recipeId)
+                .Select(ingredient =>
+                    (int?)ingredient.DisplayOrder)
                 .MaxAsync() ?? 0;
 
             db.RecipeIngredients.Add(new Ingredient
             {
-                RecipeId = RecipeId,
+                RecipeId = recipeId,
                 Product = product,
                 Name = product.Name,
                 Quantity = draft.Quantity,
@@ -195,13 +257,20 @@
     private async Task SaveEditAsync()
     {
         var id = editingId;
-        await SaveAsync(async db =>
+
+        await SaveAsync(async (db, recipeId, userId) =>
         {
             var ingredient = await db.RecipeIngredients
-                .SingleOrDefaultAsync(candidate => candidate.Id == id && candidate.RecipeId == RecipeId)
-                ?? throw new InvalidOperationException("This ingredient no longer exists. Reload the page and try again.");
+                .SingleOrDefaultAsync(candidate =>
+                    candidate.Id == id &&
+                    candidate.RecipeId == recipeId &&
+                    candidate.Recipe.UserId == userId)
+                ?? throw new InvalidOperationException(
+                    "This ingredient no longer exists. Reload the page and try again.");
 
-            var product = await ResolveProductAsync(db, draft);
+            var product = await ResolveProductAsync(
+                db, draft, userId);
+
             ingredient.Product = product;
             ingredient.Name = product.Name;
             ingredient.Quantity = draft.Quantity;
@@ -220,10 +289,15 @@
     private async Task DeleteAsync()
     {
         var id = deletingId;
-        await SaveAsync(async db =>
+
+        await SaveAsync(async (db, recipeId, userId) =>
         {
             var ingredient = await db.RecipeIngredients
-                .SingleOrDefaultAsync(candidate => candidate.Id == id && candidate.RecipeId == RecipeId);
+                .SingleOrDefaultAsync(candidate =>
+                    candidate.Id == id &&
+                    candidate.RecipeId == recipeId &&
+                    candidate.Recipe.UserId == userId);
+
             if (ingredient is not null)
             {
                 db.RecipeIngredients.Remove(ingredient);
@@ -232,14 +306,33 @@
     }
 
     // Runs one database change, then reloads from SQLite so the list always reflects what was persisted.
-    private async Task SaveAsync(Func<MealCraftDbContext, Task> change)
+    private async Task SaveAsync(
+        Func<MealCraftDbContext, int, string, Task> change)
     {
         errorMessage = null;
+
+        var recipeId = RecipeId;
+        var userId = await GetValidatedUserIdAsync();
+
+        if (userId is null)
+        {
+            return;
+        }
+
         try
         {
             await using (var db = DbFactory.CreateDbContext())
             {
-                await change(db);
+                if (!await RecipeBelongsToUserAsync(
+                    db, recipeId, userId))
+                {
+                    errorMessage =
+                        "This recipe is no longer available.";
+
+                    return;
+                }
+
+                await change(db, recipeId, userId);
                 await db.SaveChangesAsync();
             }
 
@@ -249,24 +342,43 @@
         }
         catch (InvalidOperationException ex)
         {
+            Logger.LogError(ex, "Unable to modify recipe ingredients.");
+
+            if (await GetValidatedUserIdAsync() is null)
+            {
+                return;
+            }
+
             errorMessage = ex.Message;
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex)
         {
-            errorMessage = "The change could not be saved. This ingredient may still be used by a grocery list.";
+            Logger.LogError(ex, "Unable to save recipe ingredient changes.");
+
+            if (await GetValidatedUserIdAsync() is null)
+            {
+                return;
+            }
+
+            errorMessage =
+                "The change could not be saved. This ingredient may still be used by a grocery list.";
         }
     }
 
-    // Ingredients point at a Product from the recipe owner's catalog; reuse it by name or create it on demand.
-    private async Task<Product> ResolveProductAsync(MealCraftDbContext db, IngredientDraft input)
+    
+    // Ingredients point at a Product from the authenticated recipe owner's catalog; reuse it by name or create it on demand.    
+    private async Task<Product> ResolveProductAsync(
+        MealCraftDbContext db,
+        IngredientDraft input,
+        string ownerId)
     {
-        var ownerId = await db.Recipes
-            .Where(recipe => recipe.Id == RecipeId)
-            .Select(recipe => recipe.UserId)
-            .SingleAsync();
         var name = input.Name.Trim();
+
         var existing = await db.Products
-            .FirstOrDefaultAsync(product => product.UserId == ownerId && product.Name.ToLower() == name.ToLower());
+            .FirstOrDefaultAsync(product =>
+                product.UserId == ownerId &&
+                product.Name.ToLower() == name.ToLower());
+
         if (existing is not null)
         {
             return existing;
@@ -276,9 +388,13 @@
         {
             Name = name,
             UserId = ownerId,
-            DefaultUnit = string.IsNullOrWhiteSpace(input.Unit) ? null : input.Unit.Trim()
+            DefaultUnit = string.IsNullOrWhiteSpace(input.Unit)
+                ? null
+                : input.Unit.Trim()
         };
+
         db.Products.Add(created);
+
         return created;
     }
 

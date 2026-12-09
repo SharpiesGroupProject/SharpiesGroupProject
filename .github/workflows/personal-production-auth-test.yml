@@ -1,0 +1,40 @@
+name: MealCraft Personal Production - Authentication Test
+
+on:
+  workflow_dispatch:
+
+jobs:
+  authentication-test:
+    runs-on: ubuntu-latest
+
+    environment: personal-production
+
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - name: Authenticate with Azure using OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.PERSONAL_AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.PERSONAL_AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.PERSONAL_AZURE_SUBSCRIPTION_ID }}
+
+      - name: Verify access to personal production VM
+        run: |
+          az vm show \
+            --resource-group mealcraft-production-rg \
+            --name mealcraft-production-vm \
+            --query "{Name:name, Location:location, ProvisioningState:provisioningState}" \
+            --output table
+
+      - name: Test Azure Run Command
+        run: |
+          az vm run-command invoke \
+            --resource-group mealcraft-production-rg \
+            --name mealcraft-production-vm \
+            --command-id RunShellScript \
+            --scripts 'echo "MealCraft Azure Run Command successful"; hostname; whoami; systemctl is-active mealcraft.service' \
+            --query "value[0].message" \
+            --output tsv

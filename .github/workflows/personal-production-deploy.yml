@@ -1,0 +1,229 @@
+
+name: MealCraft Personal Production Deployment
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mealcraft-personal-production
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and Package MealCraft
+    runs-on: ubuntu-latest
+
+    outputs:
+      package-name: ${{ steps.package.outputs.package-name }}
+      package-sha256: ${{ steps.package.outputs.package-sha256 }}
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.x'
+
+      - name: Publish MealCraft
+        run: |
+          dotnet publish MealCraft/MealCraft.csproj \
+            --configuration Release \
+            --runtime linux-x64 \
+            --self-contained false \
+            --output ./publish
+
+      - name: Validate production publish contents
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          echo "Removing development configuration..."
+
+          rm -f ./publish/appsettings.Development.json
+
+          echo "Checking for prohibited deployment files..."
+
+          PROHIBITED_FILES=$(find ./publish -type f \( \
+            -iname '*.db' -o \
+            -iname '*.db-*' -o \
+            -iname '*.sqlite' -o \
+            -iname '*.sqlite-*' -o \
+            -iname '*.sqlite3' -o \
+            -iname '*.sqlite3-*' -o \
+            -iname '.env' -o \
+            -iname '.env.*' -o \
+            -iname '*.env' -o \
+            -iname 'key-*.xml' -o \
+            -iname '*.pem' -o \
+            -iname '*.key' -o \
+            -iname '*.pfx' -o \
+            -iname '*.p12' -o \
+            -iname 'secrets.json' -o \
+            -iname 'appsettings.Development.json' \
+          \) -print)
+
+          if [[ -n "$PROHIBITED_FILES" ]]; then
+            echo "ERROR: Prohibited files found in production publish directory:"
+            printf '%s\n' "$PROHIBITED_FILES"
+            exit 1
+          fi
+
+          echo "Production publish contents validation passed."
+
+      - name: Create deployment package
+        id: package
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          PACKAGE="mealcraft-${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.tar.gz"
+
+          mkdir -p deployment-package
+
+          tar -czf "deployment-package/$PACKAGE" -C publish .
+
+          CHECKSUM=$(sha256sum "deployment-package/$PACKAGE" | cut -d ' ' -f 1)
+
+          echo "package-name=$PACKAGE" >> "$GITHUB_OUTPUT"
+          echo "package-sha256=$CHECKSUM" >> "$GITHUB_OUTPUT"
+
+      - name: Upload deployment artifact
+        id: upload
+        uses: actions/upload-artifact@v6
+        with:
+          name: mealcraft-personal-production
+          path: deployment-package/
+          retention-days: 3
+          compression-level: 0
+          if-no-files-found: error
+
+  deploy:
+    name: Deploy to Personal Production
+    runs-on: ubuntu-latest
+    needs: build
+    environment: personal-production
+
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+
+    steps:
+      - name: Authenticate with Azure
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.PERSONAL_AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.PERSONAL_AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.PERSONAL_AZURE_SUBSCRIPTION_ID }}
+
+      - name: Verify production VM
+        run: |
+          az vm show \
+            --resource-group mealcraft-production-rg \
+            --name mealcraft-production-vm \
+            --query "{name:name,location:location,state:provisioningState}" \
+            --output table
+
+      - name: Transfer deployment package
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ needs.build.outputs.artifact-id }}
+          PACKAGE_NAME: ${{ needs.build.outputs.package-name }}
+          PACKAGE_SHA256: ${{ needs.build.outputs.package-sha256 }}
+        run: |
+          set -euo pipefail
+
+          DOWNLOAD_URL=$(curl --fail --silent --show-error \
+            --header "Authorization: Bearer $GH_TOKEN" \
+            --header "Accept: application/vnd.github+json" \
+            --output /dev/null \
+            --write-out '%{redirect_url}' \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip")
+
+          if [[ "$DOWNLOAD_URL" != https://* ]]; then
+            echo "ERROR: Unable to obtain artifact download URL."
+            exit 1
+          fi
+
+          echo "::add-mask::$DOWNLOAD_URL"
+
+          if [[ "$DOWNLOAD_URL" == *"'"* ||
+                "$DOWNLOAD_URL" == *'"'* ||
+                "$DOWNLOAD_URL" == *'\'* ||
+                "$DOWNLOAD_URL" == *$'\n'* ||
+                "$DOWNLOAD_URL" == *$'\r'* ]]; then
+            echo "ERROR: Unsupported characters in download URL."
+            exit 1
+          fi
+
+          if [[ ! "$PACKAGE_NAME" =~ ^[a-zA-Z0-9_-]+\.tar\.gz$ ||
+                ! "$PACKAGE_SHA256" =~ ^[a-fA-F0-9]{64}$ ]]; then
+            echo "ERROR: Invalid package metadata."
+            exit 1
+          fi
+
+          printf -v REMOTE_SCRIPT \
+            'set -e\n/usr/local/sbin/mealcraft-download.sh %s %s %s\n' \
+            "'$DOWNLOAD_URL'" "'$PACKAGE_NAME'" "'$PACKAGE_SHA256'"
+
+          RESULT=$(az vm run-command invoke \
+            --resource-group mealcraft-production-rg \
+            --name mealcraft-production-vm \
+            --command-id RunShellScript \
+            --scripts "$REMOTE_SCRIPT" \
+            --query "value[].message" \
+            --output tsv \
+            --only-show-errors)
+
+          if [[ "$RESULT" != *"MealCraft artifact download completed successfully."* ]]; then
+            echo "ERROR: Artifact transfer was not confirmed."
+            exit 1
+          fi
+
+          echo "MealCraft artifact transfer verified successfully."
+
+      - name: Install MealCraft on production VM
+        shell: bash
+        env:
+          PACKAGE_NAME: ${{ needs.build.outputs.package-name }}
+          PACKAGE_SHA256: ${{ needs.build.outputs.package-sha256 }}
+        run: |
+          set -euo pipefail
+
+          if [[ ! "$PACKAGE_NAME" =~ ^[a-zA-Z0-9_-]+\.tar\.gz$ ||
+                ! "$PACKAGE_SHA256" =~ ^[a-fA-F0-9]{64}$ ]]; then
+            echo "ERROR: Invalid package metadata."
+            exit 1
+          fi
+
+          printf -v REMOTE_SCRIPT \
+            'set -e\n/usr/local/sbin/mealcraft-deploy.sh %s %s\n' \
+            "'$PACKAGE_NAME'" "'$PACKAGE_SHA256'"
+
+          RESULT=$(az vm run-command invoke \
+            --resource-group mealcraft-production-rg \
+            --name mealcraft-production-vm \
+            --command-id RunShellScript \
+            --scripts "$REMOTE_SCRIPT" \
+            --query "value[].message" \
+            --output tsv \
+            --only-show-errors)
+
+          printf '%s\n' "$RESULT"
+
+          if [[ "$RESULT" != *"MealCraft deployment completed successfully."* ]]; then
+            echo "ERROR: Production deployment was not confirmed."
+            exit 1
+          fi
+
+          echo "MealCraft personal production deployment verified successfully."

@@ -6,8 +6,28 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Components.Authorization;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Configure forwarded headers when running behind
+// the MealCraft production reverse proxy.
+var useForwardedHeaders = builder.Configuration
+    .GetValue<bool>("ReverseProxy:Enabled");
+
+if (useForwardedHeaders)
+{
+    builder.Services.Configure<ForwardedHeadersOptions>(options =>
+    {
+        options.ForwardedHeaders =
+            ForwardedHeaders.XForwardedFor |
+            ForwardedHeaders.XForwardedProto;
+
+        options.ForwardLimit = 1;
+    });
+}
 
 if (!builder.Environment.IsDevelopment())
 {
@@ -16,9 +36,17 @@ if (!builder.Environment.IsDevelopment())
         builder.Configuration);
 }
 
-// Factory (also registers a scoped context) so Blazor Server components get short-lived contexts.
-// Configure SQLite database. In Azure, set the "Default" connection string to a path under
-// /home (e.g. "Data Source=/home/data/mealcraft.db") so the database survives deployments.
+// Factory (also registers a scoped context) so Blazor
+// Server components get short-lived contexts.
+//
+// Configure SQLite using an environment-specific connection string.
+// Store the production database outside the published application directory.
+//
+// Azure App Service:
+// Data Source=/home/data/mealcraft.db
+//
+// Personal Azure Linux VM:
+// Data Source=/var/lib/mealcraft/data/mealcraft.db
 var connectionString = builder.Configuration.GetConnectionString("Default")
     ?? "Data Source=mealcraft.db";
 
@@ -44,6 +72,12 @@ builder.Services.AddIdentityCore<ApplicationUser>(options =>
 .AddSignInManager()
 .AddDefaultTokenProviders();
 
+// Revalidate Identity authentication cookies on each request.
+builder.Services.Configure<SecurityStampValidatorOptions>(options =>
+{
+    options.ValidationInterval = TimeSpan.Zero;
+});
+
 // Configure authentication and authorization.
 builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme)
     .AddIdentityCookies();
@@ -59,12 +93,39 @@ builder.Services.ConfigureApplicationCookie(options =>
 
 builder.Services.AddAuthorization();
 builder.Services.AddCascadingAuthenticationState();
+
+// Configure persistent ASP.NET Core Data Protection keys
+// when a storage location is provided.
+var dataProtectionKeyPath = builder.Configuration[
+    "DataProtection:KeyPath"];
+
+if (!string.IsNullOrWhiteSpace(dataProtectionKeyPath))
+{
+    Directory.CreateDirectory(dataProtectionKeyPath);
+
+    builder.Services.AddDataProtection()
+        .PersistKeysToFileSystem(
+            new DirectoryInfo(dataProtectionKeyPath))
+        .SetApplicationName("MealCraft");
+}
+
 // Register the email service
 builder.Services.AddHttpClient<IEmailService, BrevoEmailService>();
+
+// Register the account deletion service.
+builder.Services.AddScoped<AccountDeletionService>();
 
 // Add services to the container.
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
+
+// Revalidate authentication for active Blazor Server sessions.
+builder.Services.AddScoped<
+    AuthenticationStateProvider,
+    IdentityRevalidatingAuthenticationStateProvider>();
+
+// Validate authenticated sessions before protected operations.
+builder.Services.AddScoped<UserSessionService>();
 
 var app = builder.Build();
 
@@ -97,6 +158,34 @@ if (args.Contains(
     return;
 }
 
+// Development-only Demo User username restoration command.
+if (args.Contains(
+    "--restore-demo-username",
+    StringComparer.OrdinalIgnoreCase))
+{
+    if (!app.Environment.IsDevelopment())
+    {
+        Console.WriteLine(
+            "Demo User username restoration is only allowed in Development.");
+
+        Environment.ExitCode = 1;
+        return;
+    }
+
+    await using var scope = app.Services.CreateAsyncScope();
+
+    var userManager = scope.ServiceProvider
+        .GetRequiredService<UserManager<ApplicationUser>>();
+
+    var restored = await DemoUserUsernameRestorer.RestoreAsync(
+        userManager,
+        app.Environment);
+
+    Environment.ExitCode = restored ? 0 : 1;
+
+    return;
+}
+
 // Database seeding functionality.
 await using (var scope = app.Services.CreateAsyncScope())
 {
@@ -109,6 +198,14 @@ await using (var scope = app.Services.CreateAsyncScope())
 }
 
 // Configure the HTTP request pipeline.
+
+// Process forwarded headers before HTTPS redirection,
+// authentication, and other request processing.
+if (useForwardedHeaders)
+{
+    app.UseForwardedHeaders();
+}
+
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);

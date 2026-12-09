@@ -137,7 +137,7 @@ The system shall display a grocery checklist for the active week containing ingr
 
 #### FR-18: Automatically Generate and Consolidate Grocery Items
 
-The system shall automatically generate the grocery list from all recipes scheduled in the active week and shall combine matching ingredients (same name and compatible unit) into a single item with a total quantity.
+The system shall automatically generate the grocery list from all recipes scheduled in the active week and shall combine matching ingredients (same name and compatible unit) into a single item with a total quantity. Common volume units (teaspoons, tablespoons, cups, US fluid ounces, milliliters, and liters) and mass units (milligrams, grams, kilograms, ounces, and pounds) shall be normalized across ingredients. For volume-to-mass conversion, the grocery list uses the same approximate rate for all ingredients (1 mL = 1 g); totals of 1000 g or more are displayed in kilograms. Unrecognized units remain separate.
 
 #### FR-19: Identify Grocery Item Sources
 

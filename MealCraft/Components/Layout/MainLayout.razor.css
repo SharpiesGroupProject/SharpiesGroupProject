@@ -36,6 +36,45 @@ main {
         text-overflow: ellipsis;
     }
 
+    .mealcraft-header {
+        position: relative;
+        justify-content: center;
+    }
+
+    .header-account-link {
+        position: absolute;
+        right: 1.5rem;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .header-username {
+        max-width: 180px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        transform: translateY(-2.5px);
+        text-decoration-thickness: 2px !important;
+        text-underline-offset: 0.1875em;
+    }
+
+@media (max-width: 1199.98px) {
+    .header-username {
+        max-width: 100px;
+    }
+}
+
+@media (max-width: 991.98px) {
+    .header-username {
+        display: none;
+    }
+
+    .header-account-link {
+        right: 0.75rem;
+    }
+}
+
 @media (max-width: 640.98px) {
     .top-row {
         justify-content: space-between;

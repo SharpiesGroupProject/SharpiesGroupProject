@@ -517,7 +517,7 @@ namespace MealCraft.Migrations
                     b.HasOne("MealCraft.Models.Ingredient", "RecipeIngredient")
                         .WithMany("GroceryItemSources")
                         .HasForeignKey("RecipeIngredientId")
-                        .OnDelete(DeleteBehavior.Restrict);
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("GroceryListItem");
 

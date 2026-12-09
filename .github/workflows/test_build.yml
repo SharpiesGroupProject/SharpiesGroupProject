@@ -1,0 +1,24 @@
+# Verify that building the app works when a PR is made
+name: Test build on PR
+
+on:
+  pull_request:
+    branches:
+      main
+
+jobs:
+  verify-build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.x'
+
+      - name: Verify build
+        run: dotnet build

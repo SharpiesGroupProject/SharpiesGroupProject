@@ -8,11 +8,16 @@
 @using Microsoft.AspNetCore.Components.Forms
 @using System.Security.Claims
 @using Microsoft.AspNetCore.Components.Authorization
+@using MealCraft.Services
+@using MealCraft.Components.Shared
+
+@inject UserSessionService UserSessionService
+@inject NavigationManager Navigation
 @inject IDbContextFactory<MealCraftDbContext> DbFactory
 @inject AuthenticationStateProvider AuthenticationStateProvider
 <PageTitle>Recipes - MealCraft</PageTitle>
 
-<h1>Recipe Management</h1>
+<PersonalizedHeading Title="Recipes" />
 
 @if (!showForm)
 {
@@ -262,7 +267,9 @@
                 Serves: @selectedRecipe.Servings
             </p>
 
-            <RecipeIngredientManager RecipeId="selectedRecipe.Id" OnChanged="OnIngredientsChangedAsync" />
+            <FormMappingScope @key="selectedRecipe.Id" Name="@($"recipe-ingredients-{selectedRecipe.Id}")">
+                <RecipeIngredientManager RecipeId="selectedRecipe.Id" OnChanged="OnIngredientsChangedAsync" />
+            </FormMappingScope>
 
             <h3 class="h5">Instructions</h3>
             <ol>
@@ -307,10 +314,27 @@
     {
         var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
         userId = authState.User.FindFirstValue(ClaimTypes.NameIdentifier);
-
+        if (!await EnsureValidSessionAsync())
+        {
+            return;
+        }
         await LoadRecipesAsync();
         await LoadProductsAsync();
         await LoadAvailableTagsAsync();
+    }
+
+    private async Task<bool> EnsureValidSessionAsync()
+    {
+        if (await UserSessionService.IsValidAsync(userId))
+        {
+            return true;
+        }
+
+        userId = null;
+
+        Navigation.NavigateTo("/login", forceLoad: true);
+
+        return false;
     }
 
     private void HandleInvalidSubmit(EditContext editContext)
@@ -612,6 +636,10 @@
 
     private async Task SaveRecipeAsync()
     {
+        if (!await EnsureValidSessionAsync())
+        {
+            return;
+        }
         ClearFormErrors();
 
         if (!isEditing)
@@ -745,12 +773,21 @@
         }
         catch (DbUpdateException)
         {
+            if (!await EnsureValidSessionAsync())
+            {
+                return;
+            }
             SetFormError("The recipe could not be saved because of a database error. Please review the recipe and try again.");
         }
     }
 
     private async Task DeleteSelectedRecipeAsync()
     {
+        if (!await EnsureValidSessionAsync())
+        {
+            return;
+        }
+
         if (selectedRecipe is null || showForm)
         {
             return;
@@ -812,12 +849,21 @@
         }
         catch (DbUpdateException)
         {
+            if (!await EnsureValidSessionAsync())
+            {
+                return;
+            }
             deleteError = "The recipe could not be deleted because it is still referenced by other data.";
         }
     }
 
     private async Task LoadProductsAsync()
     {
+        if (!await EnsureValidSessionAsync())
+        {
+            return;
+        }
+
         if (userId is null)
         {
             products = [];
@@ -834,6 +880,11 @@
 
     private async Task LoadAvailableTagsAsync()
     {
+        if (!await EnsureValidSessionAsync())
+        {
+            return;
+        }
+
         if (userId is null)
         {
             availableTags = [];
@@ -857,6 +908,11 @@
 
     private async Task LoadRecipesAsync()
     {
+        if (!await EnsureValidSessionAsync())
+        {
+            return;
+        }
+
         await using var db = DbFactory.CreateDbContext();
         recipes = await db.Recipes
             .AsNoTracking()
