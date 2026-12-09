@@ -771,6 +771,7 @@
             var targetMealDate = conflict.TargetDate.ToDateTime(TimeOnly.MinValue);
 
             var sourceMeal = await db.PlannedMeals
+                .Include(m => m.GroceryItemSources)
                 .FirstOrDefaultAsync(m => m.MealPlan.UserId == userId
                     && m.MealDate == sourceMealDate && m.MealType == conflict.SourceSlot);
             var targetMeal = await db.PlannedMeals
@@ -790,7 +791,7 @@
             else if (action == "replace")
             {
                 targetMeal.RecipeId = sourceMeal.RecipeId;
-                db.PlannedMeals.Remove(sourceMeal);
+                RemovePlannedMeal(db, sourceMeal);
                 await db.SaveChangesAsync();
                 errorMessage = null;
             }
@@ -890,12 +891,13 @@
             await using var db = DbFactory.CreateDbContext();
             var mealDate = date.ToDateTime(TimeOnly.MinValue);
             var existing = await db.PlannedMeals
+                .Include(meal => meal.GroceryItemSources)
                 .FirstOrDefaultAsync(meal => meal.MealPlan.UserId == userId
                     && meal.MealDate == mealDate && meal.MealType == slot);
 
             if (existing is not null)
             {
-                db.PlannedMeals.Remove(existing);
+                RemovePlannedMeal(db, existing);
                 await db.SaveChangesAsync();
             }
 
@@ -913,6 +915,16 @@
 
         await LoadWeekAsync();
         await LoadMonthSummaryAsync();
+    }
+
+    private static void RemovePlannedMeal(MealCraftDbContext db, PlannedMeal meal)
+    {
+        foreach (var source in meal.GroceryItemSources)
+        {
+            source.PlannedMealId = null;
+        }
+
+        db.PlannedMeals.Remove(meal);
     }
 
     private async Task ViewRecipe(int recipeId)
