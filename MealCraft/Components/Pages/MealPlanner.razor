@@ -173,7 +173,7 @@
                 @for (var i = 0; i < 7; i++)
                 {
                     var date = weekStart.AddDays(i);
-                    <th>@date.ToString("ddd")<br />@date.ToString("M/d")</th>
+                    <th class="@(date == Today ? "today-column" : "")">@date.ToString("ddd")<br />@date.ToString("M/d")</th>
                 }
             </tr>
         </thead>
@@ -187,7 +187,7 @@
                         var date = weekStart.AddDays(i);
                         var assigned = plannedMeals.TryGetValue((date, slot), out var meal) ? meal : null;
                         var isEditing = editingCell == (date, slot);
-                        <td class="@(dragSource is not null ? "drop-target" : "")"
+                        <td class="@CellClass(date)"
                             @ondragover="OnDragOver" @ondragover:preventDefault
                             @ondrop="() => HandleDrop(date, slot)">
                             @if (assigned is not null && !isEditing)
@@ -211,7 +211,7 @@
                                     <option value="">-- Select recipe --</option>
                                     @foreach (var r in availableRecipes)
                                     {
-                                        <option value="@r.Id">@r.Title</option>
+                                        <option value="@r.Id">@RecipeOptionLabel(r)</option>
                                     }
                                 </select>
                                 @if (isEditing)
@@ -292,6 +292,8 @@
 
     private static DateOnly CurrentWeekStart => StartOfWeek(DateOnly.FromDateTime(DateTime.Today));
 
+    private static DateOnly Today => DateOnly.FromDateTime(DateTime.Today);
+
     private static DateOnly StartOfWeek(DateOnly date) => date.AddDays(-(int)date.DayOfWeek);
 
     // The MealPlan.WeekStartDate anchor used elsewhere in the app (DbSeeder) is the Monday
@@ -343,6 +345,26 @@
     };
 
     private static string FormatSlot(DateOnly date, string slot) => $"{slot} on {date:ddd, MMM d}";
+
+    private string CellClass(DateOnly date)
+    {
+        var classes = new List<string>();
+        if (dragSource is not null)
+        {
+            classes.Add("drop-target");
+        }
+        if (date == Today)
+        {
+            classes.Add("today-column");
+        }
+        return string.Join(' ', classes);
+    }
+
+    private static string RecipeOptionLabel(Recipe r)
+    {
+        var totalMinutes = r.PrepMinutes + r.CookMinutes;
+        return totalMinutes > 0 ? $"{r.Title} ({totalMinutes} min)" : r.Title;
+    }
 
     private (PlanStatus Breakfast, PlanStatus Lunch, PlanStatus Dinner) GetWeekStatus(DateOnly week)
     {
