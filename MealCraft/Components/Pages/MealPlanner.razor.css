@@ -144,6 +144,10 @@ td.drop-target {
     outline-offset: -2px;
 }
 
+.today-column {
+    background-color: var(--bs-primary-bg-subtle, #cfe2ff);
+}
+
 .recipe-modal-backdrop {
     position: fixed;
     inset: 0;
