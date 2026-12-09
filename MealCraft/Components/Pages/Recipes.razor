@@ -17,7 +17,7 @@
 @if (!showForm)
 {
     <div class="recipe-heading">
-        <h1>Recipe Management</h1>
+        <h1><span aria-hidden="true">🍽️</span> Recipe Management</h1>
 
         <button class="btn btn-primary mb-3" @onclick="OpenForm" disabled="@(userId is null)">Add Recipe</button>
     </div>
@@ -41,7 +41,7 @@
               FormName="addRecipe" class="card card-body mb-4">
         <DataAnnotationsValidator />
 
-        <h2 class="h4">@(isEditing ? "Edit Recipe" : "New Recipe")</h2>
+        <h2 class="h4"><span aria-hidden="true">🍽️</span> @(isEditing ? "Edit Recipe" : "New Recipe")</h2>
         <p class="form-text"><span class="text-danger" aria-hidden="true">*</span> Required</p>
 
         <div class="mb-3">
@@ -92,11 +92,11 @@
 
         <div class="row mb-3">
             <div class="col-md-4">
-                <label class="form-label">Prep time (min)</label>
+                <label class="form-label"><span aria-hidden="true">⏱️</span> Prep time (min)</label>
                 <InputNumber class="form-control" @bind-Value="newRecipe.PrepTimeMinutes" />
             </div>
             <div class="col-md-4">
-                <label class="form-label">Cook time (min)</label>
+                <label class="form-label"><span aria-hidden="true">⏱️</span> Cook time (min)</label>
                 <InputNumber class="form-control" @bind-Value="newRecipe.CookTimeMinutes" />
             </div>
             <div class="col-md-4">
@@ -175,7 +175,7 @@
         </div>
 
         <div class="mb-3">
-            <label class="form-label">Cooking instructions (one step per line) <span class="text-danger" aria-hidden="true">*</span></label>
+            <label class="form-label"><span aria-hidden="true">📝</span> Cooking instructions (one step per line) <span class="text-danger" aria-hidden="true">*</span></label>
             <InputTextArea class="form-control" rows="6" @bind-Value="newRecipe.Instructions" />
         </div>
 
@@ -220,13 +220,13 @@
         <button type="button" class="btn btn-primary mb-3" @onclick="ToggleRecipeFilters"
                 aria-expanded="@(showRecipeFilters ? "true" : "false")"
                 aria-controls="recipe-filter-controls">
-            Filters
+            <span aria-hidden="true">🔍</span> Filters
         </button>
 
         <section id="recipe-filter-controls" class="recipe-filters mb-4" aria-label="Recipe filters"
                  hidden="@(!showRecipeFilters)">
             <div class="card card-body mb-3">
-                <h2 class="h6">Filter recipes</h2>
+                <h2 class="h6"><span aria-hidden="true">🔍</span> Filter recipes</h2>
                 <div class="row g-3">
                 <div class="col-12 col-sm-6 col-lg-3">
                     <label for="recipe-tag-filter" class="form-label">Tag</label>
@@ -318,7 +318,7 @@
                                     class="list-group-item list-group-item-action @(selectedRecipe == recipe ? "active" : "")"
                                     @onclick="() => SelectRecipe(recipe)"
                                     disabled="@showForm">
-                                <div class="fw-bold">@recipe.Title</div>
+                                <div class="fw-bold"><span aria-hidden="true">🍽️</span> @recipe.Title</div>
                                 <small>@string.Join(", ", recipe.Tags)</small>
                             </button>
                         }
@@ -335,7 +335,7 @@
             else
             {
                 <div class="recipe-detail-heading">
-                    <h2>@selectedRecipe.Title</h2>
+                    <h2><span aria-hidden="true">🍽️</span> @selectedRecipe.Title</h2>
                     <div class="recipe-detail-actions">
                         <button type="button" class="btn btn-outline-primary btn-sm" @onclick="StartEditing">Edit recipe</button>
                         @if (!showForm)
@@ -369,20 +369,22 @@
 
                 <p>@selectedRecipe.Description</p>
                 <p class="recipe-meta">
-                    Prep: @selectedRecipe.PrepTimeMinutes min |
+                    <span aria-hidden="true">⏱️</span> Prep: @selectedRecipe.PrepTimeMinutes min |
                     Cook: @selectedRecipe.CookTimeMinutes min |
                     Serves: @selectedRecipe.Servings
                 </p>
 
                 <RecipeIngredientManager RecipeId="selectedRecipe.Id" OnChanged="OnIngredientsChangedAsync" />
 
-                <h3 class="h5">Instructions</h3>
-                <ol>
-                    @foreach (var step in SplitSteps(selectedRecipe.Instructions))
-                    {
-                        <li>@step</li>
-                    }
-                </ol>
+                <section class="recipe-instructions" aria-labelledby="recipe-instructions-heading">
+                    <h3 id="recipe-instructions-heading" class="h5"><span aria-hidden="true">📝</span> Instructions</h3>
+                    <ol>
+                        @foreach (var step in SplitSteps(selectedRecipe.Instructions))
+                        {
+                            <li>@step</li>
+                        }
+                    </ol>
+                </section>
             }
         </section>
     </div>
