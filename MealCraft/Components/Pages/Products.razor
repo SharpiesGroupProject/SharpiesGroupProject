@@ -1,4 +1,5 @@
 @page "/products"
+@using System.ComponentModel.DataAnnotations
 @using Microsoft.AspNetCore.Authorization
 @attribute [Authorize]
 @using MealCraft.Data
@@ -6,67 +7,160 @@
 @using Microsoft.EntityFrameworkCore
 @using System.Security.Claims
 @using Microsoft.AspNetCore.Components.Authorization
-@inject MealCraftDbContext DbContext
+@using MealCraft.Services
+@using MealCraft.Components.Shared
+
+@inject UserSessionService UserSessionService
+@inject NavigationManager Navigation
+@inject IDbContextFactory<MealCraftDbContext> DbFactory
 @inject AuthenticationStateProvider AuthenticationStateProvider
+@inject ILogger<Products> Logger
 
 <PageTitle>Products - MealCraft</PageTitle>
 
-<h1>Products</h1>
-<p class="text-muted">Product catalog loaded directly from the database.</p>
+<PersonalizedHeading Title="Product Catalog" />
+<p class="text-muted">Your personal product catalog. Products are suggested when you add recipe ingredients.</p>
 
 @if (products is null)
 {
     <p role="status">Loading products...</p>
 }
-else{
+else
+{
     <section class="card card-body mb-4" aria-labelledby="add-product-heading">
         <h2 id="add-product-heading" class="h4">Add a product</h2>
-        <form @onsubmit="AddProduct" @onsubmit:preventDefault>
+        <EditForm Model="newProduct" OnValidSubmit="AddProductAsync" FormName="addProduct">
+            <DataAnnotationsValidator />
+            <ValidationSummary />
             <div class="mb-3">
                 <label for="product-name" class="form-label">Name</label>
-                <input id="product-name" class="form-control" @bind="newProduct.Name" />
+                <InputText id="product-name" class="form-control" @bind-Value="newProduct.Name" />
+                <ValidationMessage For="() => newProduct.Name" />
             </div>
             <div class="mb-3">
                 <label for="product-category" class="form-label">Category</label>
-                <input id="product-category" class="form-control" @bind="newProduct.Category" />
+                <InputText id="product-category" class="form-control" @bind-Value="newProduct.Category" />
+                <ValidationMessage For="() => newProduct.Category" />
             </div>
             <div class="mb-3">
                 <label for="product-unit" class="form-label">Default unit</label>
-                <input id="product-unit" class="form-control" @bind="newProduct.DefaultUnit" />
+                <InputText id="product-unit" class="form-control" @bind-Value="newProduct.DefaultUnit" />
+                <ValidationMessage For="() => newProduct.DefaultUnit" />
             </div>
-            <button type="submit" class="btn btn-primary">Add product</button>
-        </form>
-
-        @if (feedbackMessage is not null)
-        {
-            <p class="alert alert-success mt-3 mb-0" role="status">@feedbackMessage</p>
-        }
+            <button type="submit" class="btn btn-primary me-2">Add product</button>
+            <button type="button" class="btn btn-secondary" @onclick="CancelAdd">Cancel</button>
+        </EditForm>
     </section>
+
+    @if (feedbackMessage is not null)
+    {
+        <div class="alert alert-success" role="status">@feedbackMessage</div>
+    }
+
+    @if (errorMessage is not null)
+    {
+        <div class="alert alert-danger" role="alert">@errorMessage</div>
+    }
 
     @if (products.Count == 0)
     {
-        <p>No products were found in the database.</p>
+        <p>You have no products yet. Add one above.</p>
     }
     else
     {
+        <section class="row g-2 mb-3" aria-label="Search and filter products">
+            <div class="col-12 col-md-6">
+                <label for="product-search" class="form-label">Search by name</label>
+                <input id="product-search" type="search" class="form-control" placeholder="Search products"
+                       @bind="searchText" @bind:event="oninput" />
+            </div>
+            <div class="col-12 col-md-4">
+                <label for="product-category-filter" class="form-label">Category</label>
+                <select id="product-category-filter" class="form-select" @bind="categoryFilter">
+                    <option value="">All categories</option>
+                    @foreach (var category in Categories)
+                    {
+                        <option value="@category">@category</option>
+                    }
+                </select>
+            </div>
+            <div class="col-12 col-md-2 d-flex align-items-end">
+                <button type="button" class="btn btn-outline-secondary w-100" @onclick="ClearFilters"
+                        disabled="@(!HasActiveFilters)">Clear</button>
+            </div>
+        </section>
+
+        <p class="text-muted" role="status">Showing @FilteredProducts.Count() of @products.Count products.</p>
+    }
+
+    @if (products.Count > 0 && !FilteredProducts.Any())
+    {
+        <p>No products match your search or filter.</p>
+    }
+    else if (products.Count > 0)
+    {
         <div class="table-responsive">
-            <table class="table table-striped">
+            <table class="table table-striped align-middle products-table">
                 <thead>
                     <tr>
-                        <th scope="col">ID</th>
                         <th scope="col">Name</th>
                         <th scope="col">Category</th>
                         <th scope="col">Default unit</th>
+                        <th scope="col">Actions</th>
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var product in products)
+                    @foreach (var product in FilteredProducts)
                     {
                         <tr @key="product.Id">
-                            <td>@product.Id</td>
-                            <td>@product.Name</td>
-                            <td>@(product.Category ?? "-")</td>
-                            <td>@(product.DefaultUnit ?? "-")</td>
+                            @if (editingId == product.Id)
+                            {
+                                <td colspan="4">
+                                    <EditForm Model="editDraft" OnValidSubmit="SaveEditAsync" FormName="@($"editProduct{product.Id}")">
+                                        <DataAnnotationsValidator />
+                                        <ValidationSummary />
+                                        <div class="row g-2 mb-2">
+                                            <div class="col-12 col-md-4">
+                                                <InputText class="form-control" aria-label="Name" placeholder="Name" @bind-Value="editDraft.Name" />
+                                                <ValidationMessage For="() => editDraft.Name" />
+                                            </div>
+                                            <div class="col-12 col-md-4">
+                                                <InputText class="form-control" aria-label="Category" placeholder="Category" @bind-Value="editDraft.Category" />
+                                                <ValidationMessage For="() => editDraft.Category" />
+                                            </div>
+                                            <div class="col-12 col-md-4">
+                                                <InputText class="form-control" aria-label="Default unit" placeholder="Default unit" @bind-Value="editDraft.DefaultUnit" />
+                                                <ValidationMessage For="() => editDraft.DefaultUnit" />
+                                            </div>
+                                        </div>
+                                        <button type="submit" class="btn btn-success btn-sm me-2">Save</button>
+                                        <button type="button" class="btn btn-secondary btn-sm" @onclick="CancelEdit">Cancel</button>
+                                    </EditForm>
+                                </td>
+                            }
+                            else
+                            {
+                                <td>@product.Name</td>
+                                <td>@(product.Category ?? "-")</td>
+                                <td>@(product.DefaultUnit ?? "-")</td>
+                                <td>
+                                    @if (deletingId == product.Id)
+                                    {
+                                        <div class="d-flex flex-wrap gap-1 align-items-center">
+                                            <span class="me-1">Delete "@product.Name"?</span>
+                                            <button type="button" class="btn btn-danger btn-sm" @onclick="DeleteProductAsync">Confirm delete</button>
+                                            <button type="button" class="btn btn-secondary btn-sm" @onclick="CancelDelete">Cancel</button>
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <div class="d-flex flex-wrap gap-1">
+                                            <button type="button" class="btn btn-outline-primary btn-sm" aria-label="@($"Edit {product.Name}")" @onclick="() => StartEdit(product)">Edit</button>
+                                            <button type="button" class="btn btn-outline-danger btn-sm" aria-label="@($"Delete {product.Name}")" @onclick="() => StartDelete(product)">Delete</button>
+                                        </div>
+                                    }
+                                </td>
+                            }
                         </tr>
                     }
                 </tbody>
@@ -77,42 +171,285 @@ else{
 
 @code {
     private List<Product>? products;
-    private Product newProduct = new();
+    private ProductDraft newProduct = new();
+    private ProductDraft editDraft = new();
+    private int? editingId;
+    private int? deletingId;
     private string? feedbackMessage;
+    private string? errorMessage;
     private string? userId;
+    private string searchText = string.Empty;
+    private string categoryFilter = string.Empty;
+
+    private bool HasActiveFilters => searchText.Length > 0 || categoryFilter.Length > 0;
+
+    private IEnumerable<string> Categories => (products ?? [])
+        .Select(product => product.Category)
+        .OfType<string>()
+        .Distinct(StringComparer.CurrentCultureIgnoreCase)
+        .OrderBy(category => category, StringComparer.CurrentCultureIgnoreCase);
+
+    private IEnumerable<Product> FilteredProducts => (products ?? [])
+        .Where(product => product.Name.Contains(searchText.Trim(), StringComparison.CurrentCultureIgnoreCase))
+        .Where(product => categoryFilter.Length == 0
+            || string.Equals(product.Category, categoryFilter, StringComparison.CurrentCultureIgnoreCase));
+
+    private void ClearFilters()
+    {
+        searchText = string.Empty;
+        categoryFilter = string.Empty;
+    }
 
     protected override async Task OnInitializedAsync()
     {
         var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
         userId = authState.User.FindFirstValue(ClaimTypes.NameIdentifier);
-
+        if (!await EnsureValidSessionAsync())
+        {
+            return;
+        }
         await LoadProductsAsync();
     }
 
-    private async Task AddProduct()
+    private async Task<bool> EnsureValidSessionAsync()
     {
+        if (await UserSessionService.IsValidAsync(userId))
+        {
+            return true;
+        }
+
+        userId = null;
+
+        Navigation.NavigateTo("/login", forceLoad: true);
+
+        return false;
+    }
+
+    private async Task AddProductAsync()
+    {
+        if (!await EnsureValidSessionAsync())
+        {
+            return;
+        }
+
+        ClearMessages();
         if (userId is null)
         {
             return;
         }
 
-        newProduct.UserId = userId;
-        DbContext.Products.Add(newProduct);
-        await DbContext.SaveChangesAsync();
+        await using var db = await DbFactory.CreateDbContextAsync();
+        if (await NameExistsAsync(db, newProduct.Name, null))
+        {
+            errorMessage = $"A product named \"{newProduct.Name.Trim()}\" already exists.";
+            return;
+        }
 
-        feedbackMessage = $"{newProduct.Name} added.";
-        newProduct = new Product();
+        db.Products.Add(new Product
+        {
+            Name = newProduct.Name.Trim(),
+            Category = Clean(newProduct.Category),
+            DefaultUnit = Clean(newProduct.DefaultUnit),
+            UserId = userId
+        });
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex)
+        {
+            Logger.LogError(ex, "Unable to save product changes.");
+
+            // The account may have been deleted while
+            // the database operation was in progress.
+            if (!await EnsureValidSessionAsync())
+            {
+                return;
+            }
+
+            errorMessage =
+                "Your product changes could not be saved. Please try again.";
+
+            return;
+        }
+
+        feedbackMessage = $"{newProduct.Name.Trim()} added.";
+        newProduct = new ProductDraft();
+        await LoadProductsAsync();
+    }
+
+    private void StartEdit(Product product)
+    {
+        ClearMessages();
+        deletingId = null;
+        editingId = product.Id;
+        editDraft = new ProductDraft
+        {
+            Name = product.Name,
+            Category = product.Category,
+            DefaultUnit = product.DefaultUnit
+        };
+    }
+
+    private void CancelAdd()
+    {
+        ClearMessages();
+        newProduct = new ProductDraft();
+    }
+
+    private void CancelEdit() => editingId = null;
+
+    private async Task SaveEditAsync()
+    {
+        if (!await EnsureValidSessionAsync())
+        {
+            return;
+        }
+        ClearMessages();
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var product = await db.Products.SingleOrDefaultAsync(candidate => candidate.Id == editingId && candidate.UserId == userId);
+        if (product is null)
+        {
+            errorMessage = "This product no longer exists.";
+            editingId = null;
+            await LoadProductsAsync();
+            return;
+        }
+
+        if (await NameExistsAsync(db, editDraft.Name, product.Id))
+        {
+            errorMessage = $"A product named \"{editDraft.Name.Trim()}\" already exists.";
+            return;
+        }
+
+        product.Name = editDraft.Name.Trim();
+        product.Category = Clean(editDraft.Category);
+        product.DefaultUnit = Clean(editDraft.DefaultUnit);
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex)
+        {
+            Logger.LogError(ex, "Unable to save product changes.");
+
+            // The account may have been deleted while
+            // the database operation was in progress.
+            if (!await EnsureValidSessionAsync())
+            {
+                return;
+            }
+
+            errorMessage =
+                "Your product changes could not be saved. Please try again.";
+
+            return;
+        }
+
+        feedbackMessage = $"{product.Name} updated.";
+        editingId = null;
+        await LoadProductsAsync();
+    }
+
+    private void StartDelete(Product product)
+    {
+        ClearMessages();
+        editingId = null;
+        deletingId = product.Id;
+    }
+
+    private void CancelDelete() => deletingId = null;
+
+    private async Task DeleteProductAsync()
+    {
+        ClearMessages();
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var product = await db.Products.SingleOrDefaultAsync(candidate => candidate.Id == deletingId && candidate.UserId == userId);
+        if (product is not null)
+        {
+            if (await db.RecipeIngredients.AnyAsync(ingredient => ingredient.ProductId == product.Id))
+            {
+                errorMessage = $"{product.Name} is used by a recipe ingredient and cannot be deleted.";
+                deletingId = null;
+                return;
+            }
+
+            db.Products.Remove(product);
+            try
+            {
+                await db.SaveChangesAsync();
+            }
+            catch (DbUpdateException ex)
+            {
+                Logger.LogError(ex, "Unable to save product changes.");
+
+                // The account may have been deleted while
+                // the database operation was in progress.
+                if (!await EnsureValidSessionAsync())
+                {
+                    return;
+                }
+
+                errorMessage =
+                    "Your product changes could not be saved. Please try again.";
+
+                return;
+            }
+
+            feedbackMessage = $"{product.Name} deleted.";
+        }
+
+        deletingId = null;
         await LoadProductsAsync();
     }
 
     private async Task LoadProductsAsync()
     {
-        products = userId is null
-            ? []
-            : await DbContext.Products
-                .AsNoTracking()
-                .Where(product => product.UserId == userId)
-                .OrderBy(product => product.Name)
-                .ToListAsync();
+        if (userId is null)
+        {
+            products = [];
+            return;
+        }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        products = await db.Products
+            .AsNoTracking()
+            .Where(product => product.UserId == userId)
+            .OrderBy(product => product.Name)
+            .ToListAsync();
+
+        if (categoryFilter.Length > 0 && !Categories.Contains(categoryFilter, StringComparer.CurrentCultureIgnoreCase))
+        {
+            categoryFilter = string.Empty;
+        }
+    }
+
+    private async Task<bool> NameExistsAsync(MealCraftDbContext db, string name, int? excludeId)
+    {
+        var trimmed = name.Trim().ToLower();
+        return await db.Products.AnyAsync(product =>
+            product.UserId == userId && product.Id != excludeId && product.Name.ToLower() == trimmed);
+    }
+
+    private void ClearMessages()
+    {
+        feedbackMessage = null;
+        errorMessage = null;
+    }
+
+    private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    public class ProductDraft
+    {
+        [Required(ErrorMessage = "Enter a product name.")]
+        [StringLength(120, ErrorMessage = "Name must be 120 characters or fewer.")]
+        public string Name { get; set; } = string.Empty;
+
+        [StringLength(50, ErrorMessage = "Category must be 50 characters or fewer.")]
+        public string? Category { get; set; }
+
+        [Required(ErrorMessage = "Enter a default unit.")]
+        [StringLength(50, ErrorMessage = "Default unit must be 50 characters or fewer.")]
+        public string? DefaultUnit { get; set; }
     }
 }

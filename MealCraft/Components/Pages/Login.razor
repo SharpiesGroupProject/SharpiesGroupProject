@@ -1,10 +1,11 @@
-
 @page "/login"
+@attribute [AllowAnonymous]
 @attribute [ExcludeFromInteractiveRouting]
 @using System.ComponentModel.DataAnnotations
 @using MealCraft.Models
 @using Microsoft.AspNetCore.Identity
 @using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Authorization
 @inject SignInManager<ApplicationUser> SignInManager
 @inject UserManager<ApplicationUser> UserManager
 @inject NavigationManager Navigation
@@ -20,7 +21,8 @@
 
                     <EditForm Model="Input"
                               FormName="login"
-                              OnValidSubmit="LoginUser">
+                              OnValidSubmit="LoginUser"
+                              OnInvalidSubmit="HandleInvalidSubmit">
                         <DataAnnotationsValidator />
 
                         @if (!string.IsNullOrEmpty(ErrorMessage))
@@ -31,24 +33,42 @@
                         }
 
                         <div class="mb-3">
-                            <label for="email" class="form-label">Email</label>
-                            <InputText type="email"
+                            <label for="identifier" class="form-label fw-bold">Email or Username</label>
+                            <InputText type="text"
                                        class="form-control"
-                                       id="email"
-                                       placeholder="Enter your email"
-                                       @bind-Value="Input!.Email" />
-                            <ValidationMessage For="() => Input!.Email" />
+                                       id="identifier"
+                                       autocomplete="username"
+                                       placeholder="Enter your email or username"
+                                       @bind-Value="Input!.Identifier" />
+                            <ValidationMessage For="() => Input!.Identifier" />
                         </div>
 
                         <div class="mb-3">
-                            <label for="password" class="form-label">Password</label>
-                            <InputText type="password"
-                                       class="form-control"
-                                       id="password"
-                                       placeholder="Enter your password"
-                                       @bind-Value="Input!.Password" />
+                            <label for="password" class="form-label fw-bold">Password</label>
+                            <div class="d-flex gap-1">
+                                <input  type="password"
+                                        id="password"
+                                        name="Input.Password"
+                                        class="form-control"
+                                        autocomplete="current-password"
+                                        placeholder="Enter your password" />
+
+                                <button type="button"
+                                        class="btn border rounded text-secondary"
+                                        onclick="togglePasswordVisibility('password', this)"
+                                        aria-label="Show password"
+                                        title="Show password">
+
+                                    <i class="bi bi-eye" aria-hidden="true"></i>
+                                </button>
+                            </div>
                             <ValidationMessage For="() => Input!.Password" />
                         </div>
+
+                        <div class="text-end mb-3">
+                            <a href="/forgot-password">Forgot Password?</a>
+                        </div>
+                        
 
                         <button type="submit" class="btn btn-primary w-100">
                             Login
@@ -68,12 +88,22 @@
 @code {
     private string? ErrorMessage;
 
-    [SupplyParameterFromForm]
+    [SupplyParameterFromForm(FormName = "login")]
     private LoginInput? Input { get; set; }
 
     protected override void OnInitialized()
     {
         Input ??= new();
+    }
+
+    private void HandleInvalidSubmit()
+    {
+        ErrorMessage = null;
+
+        if (Input is not null)
+        {
+            Input.Password = string.Empty;
+        }
     }
 
     private async Task LoginUser()
@@ -86,37 +116,50 @@
             return;
         }
 
-        var email = Input.Email.Trim();
-
-        var user = await UserManager.FindByEmailAsync(email);
-
-        if (user is null)
+        try
         {
-            ErrorMessage = "Invalid email address or password.";
-            return;
+            var identifier = Input.Identifier.Trim();
+
+            // Usernames can default to the email address, so try both lookups.
+            var user = identifier.Contains('@')
+                ? await UserManager.FindByEmailAsync(identifier)
+                    ?? await UserManager.FindByNameAsync(identifier)
+                : await UserManager.FindByNameAsync(identifier)
+                    ?? await UserManager.FindByEmailAsync(identifier);
+
+            if (user is null)
+            {
+                ErrorMessage = "Invalid email, username, or password.";
+                return;
+            }
+
+            var result = await SignInManager.PasswordSignInAsync(
+                user,
+                Input.Password,
+                isPersistent: false,
+                lockoutOnFailure: false);
+
+            if (result.Succeeded)
+            {
+                Navigation.NavigateTo(
+                    "/?loginSuccess=true",
+                    forceLoad: true);
+            }
+            else
+            {
+                ErrorMessage = "Invalid email, username, or password.";
+            }
         }
-
-        var result = await SignInManager.PasswordSignInAsync(
-            user,
-            Input.Password,
-            isPersistent: false,
-            lockoutOnFailure: false);
-
-        if (result.Succeeded)
+        finally
         {
-            Navigation.NavigateTo("/?loginSuccess=true", forceLoad: true);
-        }
-        else
-        {
-            ErrorMessage = "Invalid email address or password.";
+            Input.Password = string.Empty;
         }
     }
 
     private sealed class LoginInput
     {
-        [Required(ErrorMessage = "Email is required.")]
-        [EmailAddress(ErrorMessage = "Enter a valid email address.")]
-        public string Email { get; set; } = string.Empty;
+        [Required(ErrorMessage = "Email or username is required.")]
+        public string Identifier { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "Password is required.")]
         public string Password { get; set; } = string.Empty;

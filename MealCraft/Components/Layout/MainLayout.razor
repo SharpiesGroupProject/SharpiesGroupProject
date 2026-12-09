@@ -1,4 +1,5 @@
 ﻿@inherits LayoutComponentBase
+@using Microsoft.AspNetCore.Components.Authorization
 
 <div class="page">
     <div class="sidebar">
@@ -6,8 +7,35 @@
     </div>
 
     <main>
-        <div class="top-row px-4">
+        <div class="top-row px-4 mealcraft-header">
             <strong class="fs-1 text-primary"><span class="bi bi-bag-check" aria-hidden="true"></span> MealCraft</strong>
+            <AuthorizeView>
+                <Authorized>
+                    @{
+                        var username = context.User.Identity?.Name;
+
+                        var displayName = string.IsNullOrWhiteSpace(username)
+                            || username.Contains('@')
+                                ? "@user"
+                                : username;
+                    }
+
+                    <a href="/account"
+                    data-enhance-nav="false"
+                    class="header-account-link text-primary text-decoration-none"
+                    aria-label="Account Management"
+                    title="Account Management">
+
+                        <i class="bi bi-person-fill fs-4"
+                        aria-hidden="true"></i>
+
+                        <span class="header-username fw-bold text-decoration-underline">
+                            @displayName
+                        </span>
+
+                    </a>
+                </Authorized>
+            </AuthorizeView>
         </div>
 
         <article class="content px-4">

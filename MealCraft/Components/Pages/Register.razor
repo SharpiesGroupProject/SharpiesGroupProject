@@ -1,7 +1,12 @@
 @page "/register"
 @using System.ComponentModel.DataAnnotations
 @using MealCraft.Models
+@using MealCraft.Data
 @using Microsoft.AspNetCore.Identity
+@using Microsoft.JSInterop
+@using Microsoft.AspNetCore.Components.Forms
+
+@inject IJSRuntime JS
 @inject UserManager<ApplicationUser> UserManager
 
 <PageTitle>Registration - MealCraft</PageTitle>
@@ -15,8 +20,10 @@
           <div class="card-body p-4">
             <h1 class="h3 text-center mb-4">Registration</h1>
 
-            <EditForm Model="Input" FormName="register" OnValidSubmit="RegisterUser">
-              <DataAnnotationsValidator />
+            <EditForm EditContext="RegistrationEditContext" FormName="register" OnValidSubmit="RegisterUser" OnInvalidSubmit="HandleInvalidSubmit">
+              <DataAnnotationsValidator />              
+              <ValidationSummary class="text-danger" />
+              
 
               @if (!string.IsNullOrEmpty(SuccessMessage))
               {
@@ -36,21 +43,135 @@
               }
 
               <div class="mb-3">
-                <label for="email" class="form-label">Email</label>
-                <InputText type="email" class="form-control" id="email" placeholder="Enter your email" @bind-Value="Input!.Email" />
+                <label for="email" class="form-label fw-bold">Email</label>
+                <InputText type="email" class="form-control" id="email" autocomplete="username" placeholder="Enter your email" @bind-Value="Input!.Email" />
                 <ValidationMessage For="() => Input.Email" />
               </div>
 
+              <div class="bg-light bg-opacity-50 border border-secondary-subtle rounded p-3 mb-3">
+
+                  <p class="small mb-2">
+                      By default, your email address will be used as your
+                      username. You may create a custom username if you prefer.
+                  </p>
+
+                  @if (!ShowCustomUsername)
+                  {
+                      <button type="button"
+                              class="btn btn-outline-primary btn-sm"
+                              @onclick="ToggleCustomUsername">
+                          <i class="bi bi-plus-circle me-1"
+                            aria-hidden="true"></i>
+                          Create a Custom Username
+                      </button>
+                  }
+                  else
+                  {
+                      <div class="mb-3">
+                          <label for="customUsername" class="form-label fw-bold">
+                              Custom Username (Optional)
+                          </label>
+
+                          <InputText type="text"
+                                    class="form-control"
+                                    id="customUsername"
+                                    autocomplete="nickname"
+                                    placeholder="Enter username"
+                                    @bind-Value="Input!.UserName" />
+
+                          <ValidationMessage For="() => Input.UserName" />
+
+                          <div class="form-text">
+                              Leave blank to use your email address.
+                          </div>
+
+                          <div class="bg-light border border-dark-subtle rounded p-3 mt-3 mb-3 text-secondary">
+
+                              <h3 class="h6 fw-bold fst-italic text-decoration-underline link-offset-2 text-body-tertiary">
+                                  Custom Username Requirements
+                              </h3>
+
+                              <ul class="small mb-0">
+                                  <li>Between 3 and 30 characters</li>
+                                  <li>Uppercase and lowercase letters are allowed</li>
+                                  <li>Numbers are allowed</li>
+                                  <li>Underscores, periods, and hyphens are allowed</li>
+                                  <li>No spaces or other special characters</li>
+                              </ul>
+
+                          </div>
+                      </div>
+
+                      <button type="button"
+                              class="btn btn-outline-secondary btn-sm"
+                              @onclick="ToggleCustomUsername">
+                          <i class="bi bi-x-circle me-1"
+                            aria-hidden="true"></i>
+                          Use Email as Username
+                      </button>
+                  }
+
+              </div>
+
+
               <div class="mb-3">
-                <label for="password" class="form-label">Password</label>
-                <InputText type="password" class="form-control" id="password" placeholder="Enter your password" @bind-Value="Input!.Password" />
-                <ValidationMessage For="() => Input.Password" />
+                <label for="password" class="form-label fw-bold">Password</label>
+                  <div class="d-flex gap-1">
+                    <InputText  type="password"
+                                id="password"
+                                class="form-control"
+                                autocomplete="new-password"
+                                placeholder="Enter password"
+                                @bind-Value="Input!.Password"
+                                @bind-Value:after="RevalidatePasswords" />
+
+                    <button type="button"
+                            class="btn border rounded text-secondary"
+                            onclick="togglePasswordVisibility('password', this)"
+                            aria-label="Show password"
+                            title="Show password">
+
+                      <i class="bi bi-eye" aria-hidden="true"></i>
+                    </button>
+                  </div>
+                <ValidationMessage For="() => Input!.Password" />
               </div>
 
               <div class="mb-3">
-                <label for="confirmPassword" class="form-label">Confirm Password</label>
-                <InputText type="password" class="form-control" id="confirmPassword" placeholder="Confirm your password" @bind-Value="Input!.ConfirmPassword" />
-                <ValidationMessage For="() => Input.ConfirmPassword" />
+                <label for="confirmPassword" class="form-label fw-bold">Confirm Password</label>
+                <div class="d-flex gap-1">
+                  <InputText  type="password"
+                              id="confirmPassword"
+                              class="form-control"
+                              autocomplete="new-password"
+                              placeholder="Confirm password"
+                              @bind-Value="Input!.ConfirmPassword"
+                              @bind-Value:after="RevalidatePasswords" />
+
+                  <button type="button"
+                          class="btn border rounded text-secondary"
+                          onclick="togglePasswordVisibility('confirmPassword', this)"
+                          aria-label="Show password"
+                          title="Show password">
+
+                    <i class="bi bi-eye" aria-hidden="true"></i>
+                  </button>
+                </div>
+                <ValidationMessage For="() => Input!.ConfirmPassword" />
+              </div>
+
+              <!-- Password Requirements -->
+              <div class="bg-light border border-dark-subtle rounded p-3 mb-4 text-secondary">
+                  <h3 class="h6 fw-bold fst-italic text-decoration-underline link-offset-2 text-body-tertiary">
+                      Password Requirements
+                  </h3>
+                  <ul class="small mb-0">
+                      <li>At least 6 characters</li>
+                      <li>At least one uppercase letter</li>
+                      <li>At least one lowercase letter</li>
+                      <li>At least one number</li>
+                      <li>At least one special character</li>
+                  </ul>
               </div>
 
               <button type="submit" class="btn btn-primary w-100">Register</button>
@@ -71,12 +192,30 @@
     private string? SuccessMessage;
     private List<string> ErrorMessages = new();
 
+    private bool ShowCustomUsername = false;
+    private bool ScrollToResult = false;
+    private EditContext RegistrationEditContext = default!;
+    private bool HasAttemptedRegistration = false;
+
+    private void ToggleCustomUsername()
+    {
+        ShowCustomUsername = !ShowCustomUsername;
+
+        if (!ShowCustomUsername && Input is not null)
+        {
+            Input.UserName = null;
+        }
+    }
+
+
     [SupplyParameterFromForm]
     private RegistrationInput? Input { get; set; }
 
     protected override void OnInitialized()
     {
         Input ??= new();
+
+        RegistrationEditContext = new EditContext(Input);
     }
 
     private async Task RegisterUser()
@@ -84,16 +223,48 @@
         SuccessMessage = null;
         ErrorMessages.Clear();
 
+        ScrollToResult = true;
+
         if (Input is null)
         {
             ErrorMessages.Add("Registration information is missing.");
             return;
         }
 
+        var email = Input.Email.Trim();
+
+        var username = string.IsNullOrWhiteSpace(Input.UserName)
+            ? email
+            : Input.UserName.Trim();
+
+        // Prevent registration using the reserved Demo User email.
+        if (string.Equals(
+            email,
+            DbSeeder.DemoEmail,
+            StringComparison.OrdinalIgnoreCase))
+        {
+            ErrorMessages.Add(
+                "This email address is reserved and cannot be used.");
+
+            return;
+        }
+
+        // Prevent registration using the reserved Demo User username.
+        if (string.Equals(
+            username,
+            DbSeeder.DemoName,
+            StringComparison.OrdinalIgnoreCase))
+        {
+            ErrorMessages.Add(
+                "This username is reserved and cannot be used.");
+
+            return;
+        }
+
         var user = new ApplicationUser
         {
-            UserName = Input.Email.Trim(),
-            Email = Input.Email.Trim()
+            UserName = username,
+            Email = email
         };
 
         var result = await UserManager.CreateAsync(user, Input.Password);
@@ -110,8 +281,19 @@
         }
     }
 
-    private sealed class RegistrationInput
+    private void HandleInvalidSubmit()
     {
+        SuccessMessage = null;
+        ErrorMessages.Clear();
+
+        HasAttemptedRegistration = true;
+        ScrollToResult = true;
+    }
+
+    private sealed class RegistrationInput : IValidatableObject
+    {
+        public string? UserName { get; set; }
+
         [Required(ErrorMessage = "Email is required.")]
         [EmailAddress(ErrorMessage = "Enter a valid email address.")]
         public string Email { get; set; } = string.Empty;
@@ -122,5 +304,61 @@
         [Required(ErrorMessage = "Please confirm your password.")]
         [Compare(nameof(Password), ErrorMessage = "Passwords do not match.")]
         public string ConfirmPassword { get; set; } = string.Empty;
+
+        public IEnumerable<ValidationResult> Validate(
+            ValidationContext validationContext)
+        {
+            var username = UserName?.Trim() ?? string.Empty;
+
+            // An empty custom username means the email
+            // address will be used as the username.
+            if (string.IsNullOrWhiteSpace(username))
+            {
+                yield break;
+            }
+
+            // Validate custom username length.
+            if (username.Length < 3 || username.Length > 30)
+            {
+                yield return new ValidationResult(
+                    "Username must be between 3 and 30 characters.",
+                    new[] { nameof(UserName) });
+            }
+
+            // Validate custom username characters.
+            if (!System.Text.RegularExpressions.Regex.IsMatch(
+                username, @"^[a-zA-Z0-9_.-]+$"))
+            {
+                yield return new ValidationResult(
+                    "Username may only contain letters, numbers, underscores, periods, and hyphens.",
+                    new[] { nameof(UserName) });
+            }
+        }
+    }
+
+    private void RevalidatePasswords()
+    {
+        if (HasAttemptedRegistration)
+        {
+            RegistrationEditContext.Validate();
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!ScrollToResult)
+        {
+            return;
+        }
+
+        ScrollToResult = false;
+
+        await using var module =
+            await JS.InvokeAsync<IJSObjectReference>(
+                "import",
+                "./js/registration.js");
+
+        await module.InvokeVoidAsync(
+            "scrollToRegistrationResult");
     }
 }

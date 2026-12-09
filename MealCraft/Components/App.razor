@@ -21,6 +21,7 @@
 <body>
     <Routes @rendermode="PageRenderMode" />
     <ReconnectModal />
+    <script src="@Assets["js/password-visibility.js"]"></script>   
     <script src="@Assets["_framework/blazor.web.js"]"></script>
 </body>
 
@@ -33,6 +34,9 @@
     private IComponentRenderMode? PageRenderMode =>
         HttpContext?.Request.Path.StartsWithSegments("/login") == true
         || HttpContext?.Request.Path.StartsWithSegments("/logout") == true
+        || HttpContext?.Request.Path.StartsWithSegments("/account") == true
+        || HttpContext?.Request.Path.StartsWithSegments("/forgot-password") == true
+        || HttpContext?.Request.Path.StartsWithSegments("/reset-password") == true
             ? null
             : InteractiveServer;
 }

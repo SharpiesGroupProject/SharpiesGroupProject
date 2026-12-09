@@ -125,7 +125,7 @@ public class MealCraftDbContext(DbContextOptions<MealCraftDbContext> options) : 
             .HasOne(source => source.RecipeIngredient)
             .WithMany(ingredient => ingredient.GroceryItemSources)
             .HasForeignKey(source => source.RecipeIngredientId)
-            .OnDelete(DeleteBehavior.Restrict);
+            .OnDelete(DeleteBehavior.SetNull);
 
         modelBuilder.Entity<StandaloneGroceryItem>()
             .Property(item => item.Name)

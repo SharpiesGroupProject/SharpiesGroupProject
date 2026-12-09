@@ -5,6 +5,11 @@
 @using MealCraft.Models
 @using Microsoft.Data.Sqlite
 @using Microsoft.EntityFrameworkCore
+@using MealCraft.Services
+@using MealCraft.Components.Shared
+
+@inject UserSessionService UserSessionService
+@inject NavigationManager Navigation
 @inject IDbContextFactory<MealCraftDbContext> DbContextFactory
 @inject ILogger<GroceryList> Logger
 @using System.Globalization
@@ -19,12 +24,22 @@
     <div class="grocery-heading">
         <div>
             <p class="grocery-eyebrow">MEALCRAFT <span>/</span> SHOPPING</p>
-            <h1>Grocery list</h1>
+            <PersonalizedHeading Title="Grocery List" />
             <p class="grocery-subtitle">A little planning makes every grocery run easier.</p>
         </div>
         <div class="list-date">
-            <span class="date-label">YOUR LIST</span>
-            <strong>This week</strong>
+            <label class="date-label" for="active-week-select">
+                @(isActiveWeekExplicit ? "ACTIVE WEEK" : "THIS WEEK (DEFAULT)")
+            </label>
+            <select id="active-week-select" class="active-week-select"
+                    value="@GetWeekOptionValue(activeWeekStart ?? CurrentWeekStart)"
+                    @onchange="OnActiveWeekChangedAsync"
+                    aria-label="Select grocery list week">
+                @foreach (var week in availableWeeks)
+                {
+                    <option value="@GetWeekOptionValue(week)">@FormatWeekRange(week)</option>
+                }
+            </select>
         </div>
     </div>
 
@@ -90,9 +105,14 @@
                 <p class="section-kicker">READY WHEN YOU ARE</p>
                 <h2 id="list-heading">Your items <span class="item-count">@items.Count</span></h2>
             </div>
-            <button type="button" class="clear-button" @onclick="ClearPurchased" disabled="@(PurchasedCount == 0)">
-                Clear purchased
-            </button>
+            <div class="list-toolbar-actions">
+                <button type="button" class="reset-button" @onclick="OpenResetConfirmation">
+                    Reset items
+                </button>
+                <button type="button" class="clear-button" @onclick="ClearPurchased" disabled="@(PurchasedCount == 0)">
+                    Clear purchased
+                </button>
+            </div>
         </div>
 
         <div class="list-filters" role="group" aria-label="Filter grocery items">
@@ -139,6 +159,14 @@
                                     <span>@item.Quantity</span>
                                 }
                                 <span class="category-tag">@item.Category</span>
+                                @foreach (var recipe in item.Recipes)
+                                {
+                                    <button type="button" class="recipe-tag"
+                                            aria-label="View @recipe.Title recipe details"
+                                            @onclick="@(() => OpenRecipe(recipe))">
+                                        Recipe: @recipe.Title
+                                    </button>
+                                }
                             </div>
                         </div>
                         <div class="item-actions">
@@ -169,6 +197,33 @@
         <p class="list-note">Your grocery list and purchased status are saved between visits.</p>
     </section>
 </div>
+
+@if (isResetConfirmationOpen)
+{
+    <div class="edit-modal-backdrop">
+        <section class="edit-modal reset-modal" role="dialog" aria-modal="true"
+                 aria-labelledby="reset-items-heading" aria-describedby="reset-items-description"
+                 tabindex="-1" @onkeydown="HandleResetModalKeydown">
+            <div class="panel-heading edit-modal-heading">
+                <div>
+                    <p class="section-kicker">RESTORE YOUR LIST</p>
+                    <h2 id="reset-items-heading">Reset meal planner items?</h2>
+                </div>
+                <button class="icon-button edit-modal-close" type="button" aria-label="Close reset confirmation"
+                        @onclick="CloseResetConfirmation">×</button>
+            </div>
+            <p id="reset-items-description" class="reset-modal-description">
+                This will restore all grocery items from the meal planner for
+                @FormatWeekRange(activeWeekStart ?? CurrentWeekStart) and mark them as not purchased.
+                Manually added items will not be changed.
+            </p>
+            <div class="edit-modal-actions">
+                <button class="text-button" type="button" @onclick="CloseResetConfirmation">Cancel</button>
+                <button class="primary-button" type="button" @onclick="ResetMealPlanItemsAsync">Reset items</button>
+            </div>
+        </section>
+    </div>
+}
 
 @if (editingItemId is not null)
 {
@@ -218,11 +273,48 @@
     </div>
 }
 
+@if (selectedRecipe is not null)
+{
+    <div class="edit-modal-backdrop recipe-modal-backdrop">
+        <section class="edit-modal recipe-modal" role="dialog" aria-modal="true"
+                 aria-labelledby="recipe-modal-heading" tabindex="-1"
+                 @onkeydown="HandleRecipeModalKeydown">
+            <div class="recipe-modal-heading">
+                <h2 id="recipe-modal-heading">@selectedRecipe.Title</h2>
+                <button class="icon-button recipe-modal-close" type="button" aria-label="Close recipe details"
+                        @onclick="CloseRecipeModal">×</button>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(selectedRecipe.Description))
+            {
+                <p class="recipe-modal-description">@selectedRecipe.Description</p>
+            }
+            <p class="recipe-modal-meta">
+                <span>Prep: @selectedRecipe.PrepMinutes min</span>
+                <span>Cook: @selectedRecipe.CookMinutes min</span>
+                <span>Servings: @selectedRecipe.Servings</span>
+            </p>
+
+            <h3>Ingredients</h3>
+            <ul class="recipe-modal-ingredients">
+                @foreach (var ingredient in selectedRecipe.Ingredients)
+                {
+                    <li>@FormatQuantity(ingredient.Quantity, ingredient.Unit) @ingredient.Name</li>
+                }
+            </ul>
+
+            <h3>Instructions</h3>
+            <p class="recipe-modal-instructions">@selectedRecipe.Instructions</p>
+        </section>
+    </div>
+}
+
 @code {
     private static readonly string[] Categories = ["Produce", "Dairy", "Bakery", "Pantry", "Meat & seafood", "Household", "Other"];
     private const string RecipeItemSourceType = "MealPlan";
 
     private List<GroceryListEntry> items = [];
+    private List<DateOnly> availableWeeks = [];
+    private GroceryRecipeDetails? selectedRecipe;
 
     private string itemName = "";
     private string itemQuantity = "";
@@ -230,9 +322,12 @@
     private string selectedFilter = "all";
     private string feedbackMessage = "";
     private bool isValidationError;
+    private bool isResetConfirmationOpen;
     private int? editingItemId;
     private int? currentMealPlanId;
     private string? userId;
+    private DateOnly? activeWeekStart;
+    private bool isActiveWeekExplicit;
 
     private int RemainingCount => items.Count(item => !item.IsPurchased);
     private int PurchasedCount => items.Count(item => item.IsPurchased);
@@ -251,13 +346,39 @@
     {
         var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
         userId = authState.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!await EnsureValidSessionAsync())
+        {
+            return;
+        }
+
         if (!TryGetOwnerId(out _))
         {
             return;
         }
 
         await SyncRecipeItemsAsync();
+        LoadAvailableWeeks();
+        if (activeWeekStart is { } week && !availableWeeks.Contains(week))
+        {
+            await SetActiveWeekAsync(CurrentWeekStart);
+            return;
+        }
+
         await LoadItemsAsync();
+    }
+
+    private async Task<bool> EnsureValidSessionAsync()
+    {
+        if (await UserSessionService.IsValidAsync(userId))
+        {
+            return true;
+        }
+
+        userId = null;
+
+        Navigation.NavigateTo("/login", forceLoad: true);
+
+        return false;
     }
 
     private bool TryGetOwnerId(out string ownerId)
@@ -284,9 +405,124 @@
         }
     }
 
+    private static string GetWeekOptionValue(DateOnly weekStart) =>
+        weekStart.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private static string FormatWeekRange(DateOnly weekStart) =>
+        $"{weekStart:MMM d} - {weekStart.AddDays(6):MMM d, yyyy}";
+
+    private static List<DateOnly> GetWeeksInMonth(DateOnly anyDateInMonth)
+    {
+        var firstOfMonth = new DateOnly(anyDateInMonth.Year, anyDateInMonth.Month, 1);
+        var lastOfMonth = firstOfMonth.AddMonths(1).AddDays(-1);
+        var weeks = new List<DateOnly>();
+        var cursor = firstOfMonth.AddDays(-(int)firstOfMonth.DayOfWeek);
+        while (cursor <= lastOfMonth)
+        {
+            weeks.Add(cursor);
+            cursor = cursor.AddDays(7);
+        }
+
+        return weeks;
+    }
+
+    private void LoadAvailableWeeks()
+    {
+        var currentWeek = CurrentWeekStart;
+        availableWeeks = GetWeeksInMonth(currentWeek)
+            .Where(weekStart => weekStart >= currentWeek)
+            .ToList();
+    }
+
+    private async Task OnActiveWeekChangedAsync(ChangeEventArgs args)
+    {
+        if (args.Value is not string value
+            || !DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var selectedWeek)
+            || !availableWeeks.Contains(selectedWeek))
+        {
+            feedbackMessage = "That week is not available. Please choose another week.";
+            isValidationError = true;
+            return;
+        }
+
+        if (selectedWeek == activeWeekStart)
+        {
+            return;
+        }
+
+        await SetActiveWeekAsync(selectedWeek);
+    }
+
+    private async Task SetActiveWeekAsync(DateOnly selectedWeek)
+    {
+        if (!await EnsureValidSessionAsync())
+        {
+            return;
+        }
+
+        if (!TryGetOwnerId(out var ownerId))
+        {
+            return;
+        }
+
+        try
+        {
+            await using var dbContext = await DbContextFactory.CreateDbContextAsync();
+            var mealPlanWeekStart = selectedWeek.AddDays(1).ToDateTime(TimeOnly.MinValue);
+            var targetPlan = await dbContext.MealPlans
+                .FirstOrDefaultAsync(plan => plan.UserId == ownerId && plan.WeekStartDate == mealPlanWeekStart);
+            var activePlans = await dbContext.MealPlans
+                .Where(plan => plan.UserId == ownerId && plan.IsActive)
+                .ToListAsync();
+
+            foreach (var plan in activePlans)
+            {
+                plan.IsActive = false;
+            }
+
+            if (targetPlan is null)
+            {
+                targetPlan = new MealPlan
+                {
+                    UserId = ownerId,
+                    WeekStartDate = mealPlanWeekStart
+                };
+                dbContext.MealPlans.Add(targetPlan);
+            }
+
+            targetPlan.IsActive = true;
+            await dbContext.SaveChangesAsync();
+
+            if (!await SyncRecipeItemsAsync())
+            {
+                return;
+            }
+
+            LoadAvailableWeeks();
+            if (await LoadItemsAsync())
+            {
+                feedbackMessage = "";
+                isValidationError = false;
+            }
+        }
+        catch (Exception exception) when (exception is SqliteException or DbUpdateException)
+        {
+            Logger.LogError(exception, "Failed to set {Week} as the active grocery week.", selectedWeek);
+            feedbackMessage = "Unable to change the active week. Please try again.";
+            isValidationError = true;
+        }
+    }
+
     private async Task<bool> SyncRecipeItemsAsync()
     {
+        if (!await EnsureValidSessionAsync())
+        {
+            return false;
+        }
+
         currentMealPlanId = null;
+        activeWeekStart = null;
+        isActiveWeekExplicit = false;
         if (!TryGetOwnerId(out var ownerId))
         {
             return false;
@@ -295,12 +531,45 @@
         try
         {
             await using var dbContext = await DbContextFactory.CreateDbContextAsync();
-            var weekStart = CurrentWeekStart;
+
+            var activePlans = await dbContext.MealPlans
+                .Where(plan => plan.UserId == ownerId && plan.IsActive)
+                .ToListAsync();
+
+            MealPlan? designatedPlan = null;
+            if (activePlans.Count == 1)
+            {
+                designatedPlan = activePlans[0];
+            }
+            else if (activePlans.Count > 1)
+            {
+                // Plans created before active-week designation existed were all marked
+                // active. Clear that ambiguity so the current week becomes the default
+                // until the user explicitly designates one.
+                foreach (var plan in activePlans)
+                {
+                    plan.IsActive = false;
+                }
+                await dbContext.SaveChangesAsync();
+            }
+
+            DateTime mealPlanWeekStart;
+            if (designatedPlan is not null)
+            {
+                mealPlanWeekStart = designatedPlan.WeekStartDate;
+                isActiveWeekExplicit = true;
+            }
+            else
+            {
+                mealPlanWeekStart = CurrentWeekStart.AddDays(1).ToDateTime(TimeOnly.MinValue);
+            }
+
+            var weekStart = DateOnly.FromDateTime(mealPlanWeekStart).AddDays(-1);
+            activeWeekStart = weekStart;
             var rangeStart = weekStart.ToDateTime(TimeOnly.MinValue);
             var rangeEnd = weekStart.AddDays(7).ToDateTime(TimeOnly.MinValue);
-            var mealPlanWeekStart = weekStart.AddDays(1).ToDateTime(TimeOnly.MinValue);
 
-            var mealPlan = await dbContext.MealPlans
+            var mealPlan = designatedPlan ?? await dbContext.MealPlans
                 .FirstOrDefaultAsync(plan => plan.UserId == ownerId && plan.WeekStartDate == mealPlanWeekStart);
             var plannedMeals = await dbContext.PlannedMeals
                 .Where(meal => meal.MealPlan.UserId == ownerId
@@ -321,7 +590,7 @@
                 {
                     UserId = ownerId,
                     WeekStartDate = mealPlanWeekStart,
-                    IsActive = true
+                    IsActive = false
                 };
                 dbContext.MealPlans.Add(mealPlan);
                 await dbContext.SaveChangesAsync();
@@ -334,31 +603,49 @@
                     && item.MealPlanId == mealPlan.Id
                     && item.SourceType == RecipeItemSourceType)
                 .ToListAsync();
-            var previousState = existingItems
+            var purchasedSources = existingItems
+                .Where(item => item.IsPurchased)
+                .SelectMany(item => item.Sources)
+                .Where(source => source.PlannedMealId.HasValue && source.RecipeIngredientId.HasValue)
+                .Select(source => (
+                    source.PlannedMealId.GetValueOrDefault(),
+                    source.RecipeIngredientId.GetValueOrDefault()))
+                .ToHashSet();
+            var previousDismissalState = existingItems
+                .Where(item => !item.IsPurchased)
                 .GroupBy(item => CreateGroupKey(item.ProductId, item.Name, item.Unit))
-                .ToDictionary(
-                    group => group.Key,
-                    group => (
-                        IsPurchased: group.Any(item => item.IsPurchased),
-                        IsDismissed: group.Any(item => item.IsDismissed)));
+                .ToDictionary(group => group.Key, group => group.Any(item => item.IsDismissed));
             var aggregates = new Dictionary<GroceryGroupKey, RecipeGroceryAggregate>();
 
             foreach (var plannedMeal in plannedMeals)
             {
                 foreach (var ingredient in plannedMeal.Recipe.Ingredients)
                 {
-                    var key = CreateGroupKey(ingredient.ProductId, ingredient.Name, ingredient.Unit);
+                    if (purchasedSources.Contains((plannedMeal.Id, ingredient.Id)))
+                    {
+                        continue;
+                    }
+
+                    var quantity = ingredient.Quantity;
+                    var unit = ingredient.Unit.Trim();
+                    if (GroceryQuantityConverter.TryConvertToGrams(quantity, unit, out var grams))
+                    {
+                        quantity = grams;
+                        unit = "g";
+                    }
+
+                    var key = CreateGroupKey(ingredient.ProductId, ingredient.Name, unit);
                     if (!aggregates.TryGetValue(key, out var aggregate))
                     {
                         aggregate = new RecipeGroceryAggregate(
                             ingredient.ProductId,
                             ingredient.Product?.Name ?? ingredient.Name.Trim(),
-                            ingredient.Unit.Trim(),
+                            unit,
                             0);
                         aggregates.Add(key, aggregate);
                     }
 
-                    aggregate.Quantity += ingredient.Quantity;
+                    aggregate.Quantity += quantity;
                     aggregate.Sources.Add(new GroceryItemSource
                     {
                         PlannedMealId = plannedMeal.Id,
@@ -369,10 +656,10 @@
                 }
             }
 
-            dbContext.GroceryListItems.RemoveRange(existingItems);
+            dbContext.GroceryListItems.RemoveRange(existingItems.Where(item => !item.IsPurchased));
             foreach (var (key, aggregate) in aggregates)
             {
-                previousState.TryGetValue(key, out var state);
+                previousDismissalState.TryGetValue(key, out var isDismissed);
                 dbContext.GroceryListItems.Add(new GroceryListItem
                 {
                     OwnerUserId = ownerId,
@@ -383,8 +670,7 @@
                     Quantity = aggregate.Quantity,
                     Unit = aggregate.Unit,
                     SourceType = RecipeItemSourceType,
-                    IsPurchased = state.IsPurchased,
-                    IsDismissed = state.IsDismissed,
+                    IsDismissed = isDismissed,
                     Sources = aggregate.Sources
                 });
             }
@@ -395,6 +681,10 @@
         catch (Exception exception) when (exception is SqliteException or DbUpdateException)
         {
             Logger.LogError(exception, "Failed to sync grocery items from the current week's planned recipes.");
+            if (!await EnsureValidSessionAsync())
+            {
+                return false;
+            }
             feedbackMessage = "Unable to update grocery items from your meal plan. Please try again.";
             isValidationError = true;
             return false;
@@ -402,10 +692,18 @@
     }
 
     private static GroceryGroupKey CreateGroupKey(int? productId, string name, string unit) =>
-        new(productId, productId is null ? name.Trim().ToUpperInvariant() : "", unit.Trim().ToUpperInvariant());
+        new(
+            productId,
+            productId is null ? name.Trim().ToUpperInvariant() : "",
+            GroceryQuantityConverter.GetAggregationUnit(unit));
 
     private async Task<bool> LoadItemsAsync()
     {
+        if (!await EnsureValidSessionAsync())
+        {
+            return false;
+        }
+
         if (!TryGetOwnerId(out var ownerId))
         {
             return false;
@@ -423,9 +721,11 @@
                     item.Id,
                     false,
                     item.Name,
-                    item.Quantity,
+                    GroceryQuantityConverter.FormatManualQuantity(item.Quantity),
                     item.Category,
-                    item.IsPurchased))
+                    item.IsPurchased,
+                    [],
+                    item.Quantity))
                 .ToList();
 
             if (currentMealPlanId is int mealPlanId)
@@ -433,6 +733,10 @@
                 var recipeItems = await dbContext.GroceryListItems
                     .AsNoTracking()
                     .Include(item => item.Product)
+                    .Include(item => item.Sources)
+                        .ThenInclude(source => source.PlannedMeal)
+                            .ThenInclude(meal => meal!.Recipe)
+                                .ThenInclude(recipe => recipe!.Ingredients)
                     .Where(item => item.OwnerUserId == ownerId
                         && item.MealPlanId == mealPlanId
                         && item.SourceType == RecipeItemSourceType
@@ -442,11 +746,33 @@
                     item.Id,
                     true,
                     item.Name,
-                    FormatQuantity(item.Quantity, item.Unit),
+                    GroceryQuantityConverter.FormatRecipeQuantity(item.Quantity, item.Unit),
                     string.IsNullOrWhiteSpace(item.Product?.Category)
                         ? "From recipes"
                         : item.Product?.Category ?? "From recipes",
-                    item.IsPurchased)));
+                    item.IsPurchased,
+                    item.Sources
+                        .Select(source => source.PlannedMeal?.Recipe)
+                        .OfType<Recipe>()
+                        .Select(recipe => new GroceryRecipeDetails(
+                            recipe.Id,
+                            recipe.Title,
+                            recipe.Description,
+                            recipe.PrepMinutes,
+                            recipe.CookMinutes,
+                            recipe.Servings,
+                            recipe.Ingredients
+                                .OrderBy(ingredient => ingredient.DisplayOrder)
+                                .Select(ingredient => new GroceryRecipeIngredient(
+                                    ingredient.Name,
+                                    ingredient.Quantity,
+                                    ingredient.Unit))
+                                .ToArray(),
+                            recipe.RecipeInstructions))
+                        .DistinctBy(recipe => recipe.Id)
+                        .OrderBy(recipe => recipe.Title, StringComparer.CurrentCultureIgnoreCase)
+                        .ToArray(),
+                    "")));
             }
 
             items = loadedItems;
@@ -455,6 +781,10 @@
         catch (Exception exception) when (exception is SqliteException or DbUpdateException)
         {
             Logger.LogError(exception, "Failed to load grocery items.");
+            if (!await EnsureValidSessionAsync())
+            {
+                return false;
+            }
             feedbackMessage = "Unable to load your grocery list. Please try again.";
             isValidationError = true;
             return false;
@@ -469,6 +799,11 @@
 
     private async Task SaveItem()
     {
+        if (!await EnsureValidSessionAsync())
+        {
+            return;
+        }
+
         if (!TryGetOwnerId(out var ownerId))
         {
             return;
@@ -528,6 +863,10 @@
         catch (Exception exception) when (exception is SqliteException or DbUpdateException)
         {
             Logger.LogError(exception, "Failed to save a standalone grocery item.");
+            if (!await EnsureValidSessionAsync())
+            {
+                return;
+            }
             feedbackMessage = "Unable to save the grocery item. Please try again.";
             isValidationError = true;
         }
@@ -542,7 +881,7 @@
 
         editingItemId = item.Id;
         itemName = item.Name;
-        itemQuantity = item.Quantity;
+        itemQuantity = item.RawQuantity;
         itemCategory = item.Category;
         feedbackMessage = "";
     }
@@ -562,8 +901,31 @@
         }
     }
 
+    private void OpenRecipe(GroceryRecipeDetails recipe)
+    {
+        selectedRecipe = recipe;
+    }
+
+    private void CloseRecipeModal()
+    {
+        selectedRecipe = null;
+    }
+
+    private void HandleRecipeModalKeydown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Escape")
+        {
+            CloseRecipeModal();
+        }
+    }
+
     private async Task DeleteItem(int id)
     {
+        if (!await EnsureValidSessionAsync())
+        {
+            return;
+        }
+
         if (!TryGetOwnerId(out var ownerId))
         {
             return;
@@ -599,6 +961,10 @@
         catch (Exception exception) when (exception is SqliteException or DbUpdateException)
         {
             Logger.LogError(exception, "Failed to delete standalone grocery item {GroceryItemId}.", id);
+            if (!await EnsureValidSessionAsync())
+            {
+                return;
+            }
             feedbackMessage = "Unable to delete the grocery item. Please try again.";
             isValidationError = true;
         }
@@ -606,6 +972,11 @@
 
     private async Task TogglePurchased(GroceryListEntry entry, bool isPurchased)
     {
+        if (!await EnsureValidSessionAsync())
+        {
+            return;
+        }
+
         if (!TryGetOwnerId(out var ownerId))
         {
             return;
@@ -656,6 +1027,11 @@
                 : $"{itemName} marked as not purchased.";
             await dbContext.SaveChangesAsync();
 
+            if (!isPurchased && entry.IsRecipeGenerated && !await SyncRecipeItemsAsync())
+            {
+                return;
+            }
+
             if (await LoadItemsAsync())
             {
                 feedbackMessage = successMessage;
@@ -665,6 +1041,10 @@
         catch (Exception exception) when (exception is SqliteException or DbUpdateException)
         {
             Logger.LogError(exception, "Failed to update purchase status for grocery item {GroceryItemId}.", entry.Id);
+            if (!await EnsureValidSessionAsync())
+            {
+                return;
+            }
             feedbackMessage = "Unable to update the purchased status. Please try again.";
             isValidationError = true;
         }
@@ -672,6 +1052,11 @@
 
     private async Task DismissRecipeItem(int id)
     {
+        if (!await EnsureValidSessionAsync())
+        {
+            return;
+        }
+
         if (!TryGetOwnerId(out var ownerId))
         {
             return;
@@ -708,6 +1093,11 @@
         catch (Exception exception) when (exception is SqliteException or DbUpdateException)
         {
             Logger.LogError(exception, "Failed to dismiss recipe grocery item {GroceryItemId}.", id);
+            if (!await EnsureValidSessionAsync())
+            {
+                return;
+            }
+
             feedbackMessage = "Unable to remove the grocery item. Please try again.";
             isValidationError = true;
         }
@@ -715,6 +1105,11 @@
 
     private async Task ClearPurchased()
     {
+        if (!await EnsureValidSessionAsync())
+        {
+            return;
+        }
+
         if (!TryGetOwnerId(out var ownerId))
         {
             return;
@@ -764,6 +1159,10 @@
         catch (Exception exception) when (exception is SqliteException or DbUpdateException)
         {
             Logger.LogError(exception, "Failed to clear purchased grocery items.");
+            if (!await EnsureValidSessionAsync())
+            {
+                return;
+            }
             feedbackMessage = "Unable to clear purchased items. Please try again.";
             isValidationError = true;
         }
@@ -772,6 +1171,86 @@
     private void SetFilter(string filter)
     {
         selectedFilter = filter;
+    }
+
+    private void OpenResetConfirmation()
+    {
+        feedbackMessage = "";
+        isValidationError = false;
+        isResetConfirmationOpen = true;
+    }
+
+    private void CloseResetConfirmation()
+    {
+        isResetConfirmationOpen = false;
+    }
+
+    private void HandleResetModalKeydown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Escape")
+        {
+            CloseResetConfirmation();
+        }
+    }
+
+    private async Task ResetMealPlanItemsAsync()
+    {
+        isResetConfirmationOpen = false;
+        if (!await EnsureValidSessionAsync())
+        {
+            return;
+        }
+
+        if (!TryGetOwnerId(out var ownerId))
+        {
+            return;
+        }
+
+        if (currentMealPlanId is not int mealPlanId)
+        {
+            feedbackMessage = "No meal planner items are available to restore for this week.";
+            isValidationError = false;
+            return;
+        }
+
+        try
+        {
+            await using var dbContext = await DbContextFactory.CreateDbContextAsync();
+            var mealPlanItems = await dbContext.GroceryListItems
+                .Where(item => item.MealPlanId == mealPlanId
+                    && item.OwnerUserId == ownerId
+                    && item.SourceType == RecipeItemSourceType)
+                .ToListAsync();
+            if (mealPlanItems.Count == 0)
+            {
+                feedbackMessage = "No meal planner items are available to restore for this week.";
+                isValidationError = false;
+                return;
+            }
+
+            foreach (var item in mealPlanItems)
+            {
+                item.IsDismissed = false;
+                item.IsPurchased = false;
+            }
+
+            await dbContext.SaveChangesAsync();
+            if (await LoadItemsAsync())
+            {
+                feedbackMessage = $"{mealPlanItems.Count.ToString(CultureInfo.InvariantCulture)} meal planner item(s) restored and marked not purchased.";
+                isValidationError = false;
+            }
+        }
+        catch (Exception exception) when (exception is SqliteException or DbUpdateException)
+        {
+            Logger.LogError(exception, "Failed to reset meal-plan grocery items for week {Week}.", activeWeekStart);
+            if (!await EnsureValidSessionAsync())
+            {
+                return;
+            }
+            feedbackMessage = "Unable to reset meal planner items. Please try again.";
+            isValidationError = true;
+        }
     }
 
     private void ResetForm()
@@ -803,5 +1282,19 @@
         string Name,
         string Quantity,
         string Category,
-        bool IsPurchased);
+        bool IsPurchased,
+        IReadOnlyList<GroceryRecipeDetails> Recipes,
+        string RawQuantity);
+
+    private sealed record GroceryRecipeDetails(
+        int Id,
+        string Title,
+        string Description,
+        int PrepMinutes,
+        int CookMinutes,
+        int Servings,
+        IReadOnlyList<GroceryRecipeIngredient> Ingredients,
+        string Instructions);
+
+    private sealed record GroceryRecipeIngredient(string Name, decimal Quantity, string Unit);
 }

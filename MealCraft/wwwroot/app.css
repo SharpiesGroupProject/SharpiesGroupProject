@@ -58,3 +58,10 @@ h1:focus {
 .form-floating > .form-control-plaintext:focus::placeholder, .form-floating > .form-control:focus::placeholder {
     text-align: start;
 }
+
+/* Mobile Placeholder Text Size */
+@media (max-width: 575.98px) {
+    .form-control::placeholder {
+        font-size: 0.865rem;
+    }
+}

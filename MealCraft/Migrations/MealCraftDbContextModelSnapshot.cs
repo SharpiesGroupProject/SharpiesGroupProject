@@ -517,7 +517,7 @@ namespace MealCraft.Migrations
                     b.HasOne("MealCraft.Models.Ingredient", "RecipeIngredient")
                         .WithMany("GroceryItemSources")
                         .HasForeignKey("RecipeIngredientId")
-                        .OnDelete(DeleteBehavior.Restrict);
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("GroceryListItem");
 
@@ -651,6 +651,16 @@ namespace MealCraft.Migrations
                         .HasForeignKey("RoleId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("MealCraft.Models.StandaloneGroceryItem", b =>
+                {
+                    b.HasOne("MealCraft.Models.ApplicationUser", "Owner")
+                        .WithMany("StandaloneGroceryItems")
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("Owner");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<string>", b =>

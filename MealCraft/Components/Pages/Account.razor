@@ -1,0 +1,871 @@
+@page "/account"
+@attribute [Authorize]
+@attribute [ExcludeFromInteractiveRouting]
+
+@using System.ComponentModel.DataAnnotations
+@using MealCraft.Models
+@using MealCraft.Data
+@using MealCraft.Services
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Identity
+
+
+@inject UserManager<ApplicationUser> UserManager
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject SignInManager<ApplicationUser> SignInManager
+@inject NavigationManager Navigation
+@inject MealCraftDbContext DbContext
+@inject AccountDeletionService AccountDeletionService
+
+<PageTitle>Account Management - MealCraft</PageTitle>
+
+<div class="container mt-4">
+  <h1 class="text-primary fw-bold text-center">Account Management</h1>
+
+  <div class="row justify-content-center">
+    <div class="col-12 col-md-10 col-lg-8">
+			<!-- Account Information -->
+			<div class="card shadow-sm mb-4">        
+					<div class="card-body p-4">
+						<h2 class="h4 text-primary fw-bold">Account Information</h2>
+						<hr/>
+						@if (CurrentUser is not null)
+						{
+						<div class="mb-3">
+							<div id="username-label" class="form-label fw-bold">
+									Username
+							</div>
+
+							<div id="username"
+									class="form-control bg-light text-break"
+									role="group"
+									aria-labelledby="username-label">
+									@CurrentUser.UserName
+							</div>
+						</div>
+							<div class="mb-0">
+								<div id="email-label" class="form-label fw-bold">
+										Email Address
+								</div>
+
+								<div id="email"
+										class="form-control bg-light text-break"
+										role="group"
+										aria-labelledby="email-label">
+										@CurrentUser.Email
+								</div>
+							</div>
+						}
+						else
+						{
+							<div class="alert alert-warning mb-0" role="alert">
+								Account information could not be loaded.
+							</div>
+						}                           
+				</div>  
+			</div>   
+
+			<!-- Change Password -->
+			<div class="card shadow-sm mb-4">
+				<div class="card-body p-4">
+
+						<!-- Form Navigation -->
+						<div class="d-grid d-sm-flex gap-2 justify-content-center">
+
+								<a href="/account"
+									data-enhance-nav="false"
+									class="btn @(IsEditAccountMode ? "btn-outline-primary" : "btn-primary")" >
+										<div class="account-button-content">
+										<i class="bi bi-lock-fill me-1"
+											aria-hidden="true"></i>
+										Change Password
+										</div>
+
+								</a>
+
+								<a href="/account?mode=profile"
+									data-enhance-nav="false"
+									class="btn @(IsEditAccountMode ? "btn-primary" : "btn-outline-primary")">
+
+										<i class="bi bi-person-vcard fs-5 me-1"
+											aria-hidden="true"></i>
+										Edit Account Information
+
+								</a>
+
+						</div>
+
+						<hr />
+						@if (IsEditAccountMode)
+						{
+								<h2 class="h4 text-primary fw-bold d-flex align-items-center">
+										<i class="bi bi-person-vcard fs-2 me-3"
+											aria-hidden="true"></i>
+										Edit Account Information
+								</h2>
+
+								<hr />
+
+								<p>
+										Use the form below to update your username.									
+								</p>
+
+								@if (UsernameChanged)
+								{
+										<div class="alert alert-success" role="status">
+												Your username has been changed successfully.
+										</div>
+								}
+
+								@if (ProfileErrorMessages.Count > 0)
+								{
+										<div class="alert alert-danger" role="alert">
+												<ul class="mb-0">
+														@foreach (var error in ProfileErrorMessages)
+														{
+																<li>@error</li>
+														}
+												</ul>
+										</div>
+								}
+
+								@if (CurrentUser is not null)
+								{
+										<EditForm Model="ProfileInput"
+															FormName="edit-account"
+															OnValidSubmit="ChangeUsername"
+															OnInvalidSubmit="HandleInvalidProfileSubmit">
+
+												<DataAnnotationsValidator />
+
+												<div class="mb-3">
+														<label for="currentUsername" class="form-label fw-bold">
+																Current Username
+														</label>
+
+														<input id="currentUsername"
+																	class="form-control bg-light"
+																	value="@CurrentUser.UserName"
+																	readonly />
+												</div>
+
+												<div class="mb-3">
+														<label for="newUsername" class="form-label fw-bold">
+																New Username
+														</label>
+
+														<InputText id="newUsername"
+																			class="form-control"
+																			autocomplete="nickname"																			
+																			placeholder="Enter new username"
+																			@bind-Value="ProfileInput!.NewUsername" />
+
+														<ValidationMessage For="() => ProfileInput!.NewUsername" />
+
+														    <div class="form-text">
+																		Leave blank if you select Use Email as Username.
+																</div>
+														</div>
+
+														<div class="form-check mb-3">
+																<InputCheckbox id="useEmailAsUsername"
+																							class="form-check-input"
+																							@bind-Value="ProfileInput!.UseEmailAsUsername" />
+
+																<label for="useEmailAsUsername"
+																			class="form-check-label">
+																		Use Email as Username
+																</label>
+
+																<div class="form-text">
+																		Your username will be set to @CurrentUser.Email.
+																		Your registered email address will not change.
+																</div>
+														</div>
+
+														<div class="bg-light border border-dark-subtle rounded p-3 mb-4 text-secondary">
+
+														<h3 class="h6 fw-bold fst-italic text-decoration-underline link-offset-2 text-body-tertiary">
+																Custom Username Requirements
+														</h3>
+
+														<ul class="small mb-0">
+																<li>Between 3 and 30 characters</li>
+																<li>Uppercase and lowercase letters are allowed</li>
+																<li>Numbers are allowed</li>
+																<li>Underscores, periods, and hyphens are allowed</li>
+																<li>No spaces or other special characters</li>
+														</ul>
+
+												</div>
+
+												<div class="d-grid d-sm-flex justify-content-center gap-2">
+
+														<button type="submit" class="btn btn-primary">
+																<i class="bi bi-person-check me-1"
+																	aria-hidden="true"></i>
+																Update Username
+														</button>
+
+														<a href="/account?mode=profile"
+															data-enhance-nav="false"
+															class="btn btn-secondary">
+																Cancel
+														</a>
+
+												</div>
+
+										</EditForm>
+								}
+								else
+								{
+										<div class="alert alert-warning mb-0" role="alert">
+												Account information could not be loaded.
+										</div>
+								}
+
+						}
+						else
+						{
+						<h2 class="h4 text-primary fw-bold d-flex align-items-center">
+
+						<i class="bi bi-lock-fill me-3" aria-hidden="true"></i>
+						Change Password
+					</h2>
+					<hr/>
+					@if (PasswordChanged)
+					{
+						<div class="alert alert-success" role="status">
+							Your password has been changed successfully.
+						</div>
+					}
+					@if (ErrorMessages.Count > 0)
+					{
+						<div class="alert alert-danger" role="alert">
+							<ul class="mb-0">
+								@foreach (var error in ErrorMessages)
+								{
+									<li>@error</li>
+								}
+							</ul>
+						</div>
+					}
+
+					@if (CurrentUser is not null)
+					{
+						<p>Use the form below to change your account password.</p>
+						<EditForm Model="Input" FormName="change-password" OnValidSubmit="ChangePassword" OnInvalidSubmit="HandleInvalidSubmit">
+							<DataAnnotationsValidator />
+
+								<div class="mb-3">
+									<label for="currentPassword" class="form-label fw-bold">Current Password</label>
+									<div class="d-flex gap-1">
+										<InputText type="password"
+															 id="currentPassword"
+															 class="form-control"                                            
+															 autocomplete="current-password"                                        
+															 placeholder="Enter password"
+															 @bind-Value="Input!.CurrentPassword" />
+
+										<button type="button"
+														class="btn border rounded text-secondary"
+														onclick="togglePasswordVisibility('currentPassword', this)"
+														aria-label="Show password"
+														title="Show password">
+
+											<i class="bi bi-eye" aria-hidden="true"></i>
+										</button>
+									</div>										
+									<ValidationMessage For="() => Input!.CurrentPassword" />
+								</div>
+
+								<div class="mb-3">
+									<label for="newPassword" class="form-label fw-bold">New Password</label>
+									<div class="d-flex gap-1">
+										<InputText type="password"
+															 id="newPassword"
+															 class="form-control"
+															 autocomplete="new-password"
+															 placeholder="Enter new password"
+															 @bind-Value="Input!.NewPassword" />
+
+										<button type="button"
+														class="btn border rounded text-secondary"
+														onclick="togglePasswordVisibility('newPassword', this)"
+														aria-label="Show password"
+														title="Show password">
+
+											<i class="bi bi-eye" aria-hidden="true"></i>
+										</button>
+									</div>
+									<ValidationMessage For="() => Input!.NewPassword" />
+								</div>
+
+								<div class="mb-3">
+									<label for="confirmPassword" class="form-label fw-bold">Confirm New Password</label>
+									<div class="d-flex gap-1">
+										<InputText type="password"
+															 id="confirmPassword"
+															 class="form-control"
+															 autocomplete="new-password"
+															 placeholder="Confirm password"
+															 @bind-Value="Input!.ConfirmPassword" />
+
+										<button type="button"
+														class="btn border rounded text-secondary"
+														onclick="togglePasswordVisibility('confirmPassword', this)"
+														aria-label="Show password"
+														title="Show password">
+
+											<i class="bi bi-eye" aria-hidden="true"></i>
+										</button>
+									</div>
+									<ValidationMessage For="() => Input!.ConfirmPassword" />
+								</div>
+
+							<div class="bg-light border border-dark-subtle rounded p-3 mb-4 text-secondary">
+								<h3 class="h6 fw-bold fst-italic text-decoration-underline link-offset-2 text-body-tertiary">
+									Password Requirements
+								</h3>
+								<ul class="small mb-0">
+									<li>At least 6 characters</li>
+									<li>At least one uppercase letter</li>
+									<li>At least one lowercase letter</li>
+									<li>At least one number</li>
+									<li>At least one special character</li>
+								</ul>
+							</div>
+
+							<div class="d-grid d-sm-flex justify-content-center gap-2">
+								<button type="submit" class="btn btn-primary">
+									<i class="bi bi-key me-1" aria-hidden="true"></i>
+									Change Password
+								</button>
+								<a href="/account" data-enhance-nav="false" class="btn btn-secondary">									
+									Cancel
+								</a>
+							</div>
+
+							
+						</EditForm>
+					}
+					else
+					{
+						<div class="alert alert-warning mb-0" role="alert">
+							Account information could not be loaded.
+						</div>
+					}			
+				}		
+				</div>
+			</div>
+
+			<!-- Delete Account -->
+			<div id="delete-account-card" class="card shadow-sm border-danger mb-4">
+					<div class="card-body p-4">
+
+							<h2 class="h4 text-danger fw-bold d-flex align-items-center">
+									<i class="bi bi-trash3-fill fs-3 me-3"
+										aria-hidden="true"></i>
+									Delete Account
+							</h2>
+
+							<hr />
+
+							@if (CurrentUser is null)
+							{
+									<div class="alert alert-warning mb-0" role="alert">
+											Account information could not be loaded.
+									</div>
+							}
+							else if (IsDemoUser)
+							{
+									<div class="alert alert-warning" role="alert">
+
+											<h3 class="h6 fw-bold">
+													<i class="bi bi-shield-lock-fill me-1"
+														aria-hidden="true"></i>
+													Protected Demo User Account
+											</h3>
+
+											<p class="mb-0">
+													The MealCraft Demo User account cannot be deleted
+													because it is used for application development
+													and testing.
+											</p>
+
+									</div>
+
+									<div class="d-grid d-sm-flex justify-content-center">
+											<button type="button"
+															class="btn btn-danger"
+															disabled>
+
+													<i class="bi bi-trash3 me-1"
+														aria-hidden="true"></i>
+													Delete My Account
+
+											</button>
+									</div>
+							}
+							else if (!IsDeleteAccountMode)
+							{
+									<p>
+											Permanently delete your MealCraft account
+											and all associated application data.
+									</p>
+
+									<p class="text-danger fw-bold">
+											This action cannot be undone.
+									</p>
+
+									<div class="d-grid d-sm-flex justify-content-center">
+
+											<a href="/account?mode=delete#delete-account-card"
+												data-enhance-nav="false"
+												class="btn btn-danger">
+
+													<i class="bi bi-trash3 me-1"
+														aria-hidden="true"></i>
+													Delete My Account
+
+											</a>
+
+									</div>
+							}
+							else
+							{
+									@if (DeleteErrorMessages.Count > 0)
+									{
+											<div class="alert alert-danger" role="alert">
+													<ul class="mb-0">
+															@foreach (var error in DeleteErrorMessages)
+															{
+																	<li>@error</li>
+															}
+													</ul>
+											</div>
+									}
+
+									<div class="alert alert-danger" role="alert">
+
+											<h3 class="h6 fw-bold">
+													<i class="bi bi-exclamation-triangle-fill me-1"
+														aria-hidden="true"></i>
+													Warning: Permanent Account Deletion
+											</h3>
+
+											<p>
+													Deleting your account will permanently remove:
+											</p>
+
+											<ul>
+													<li>Your MealCraft user account</li>
+													<li>Recipes and recipe ingredients</li>
+													<li>Products</li>
+													<li>Weekly meal plans</li>
+													<li>Grocery lists</li>
+											</ul>
+
+											<p class="fw-bold mb-0">
+													This action cannot be undone.
+											</p>
+
+									</div>
+
+									<EditForm Model="DeleteInput"
+														FormName="delete-account"
+														action="/account?mode=delete#delete-account-card"
+														OnValidSubmit="DeleteAccount"
+														OnInvalidSubmit="HandleInvalidDeleteSubmit">
+
+											<DataAnnotationsValidator />
+
+											<div class="mb-3">
+
+													<label for="deleteCurrentPassword"
+																class="form-label fw-bold">
+															Current Password
+													</label>
+
+													<div class="d-flex gap-1">
+
+															<input type="password"
+																		id="deleteCurrentPassword"
+																		name="DeleteInput.CurrentPassword"
+																		class="form-control"
+																		autocomplete="current-password"
+																		placeholder="Enter password" />
+
+															<button type="button"
+																			class="btn border rounded text-secondary"
+																			onclick="togglePasswordVisibility('deleteCurrentPassword', this)"
+																			aria-label="Show password"
+																			title="Show password">
+
+																	<i class="bi bi-eye"
+																		aria-hidden="true"></i>
+
+															</button>
+
+													</div>
+
+													<ValidationMessage
+															For="() => DeleteInput!.CurrentPassword" />
+
+											</div>
+
+											<div class="form-check mb-4">
+
+													<InputCheckbox id="confirmDeletion"
+																				class="form-check-input"
+																				@bind-Value="DeleteInput!.ConfirmDeletion" />
+
+													<label for="confirmDeletion"
+																class="form-check-label">
+															I understand that my account and all associated
+															data will be permanently deleted.
+													</label>
+
+													<ValidationMessage
+															For="() => DeleteInput!.ConfirmDeletion" />
+
+											</div>
+
+											<div class="d-grid d-sm-flex justify-content-center gap-2">
+
+													<button type="submit"
+																	class="btn btn-danger">
+
+															<i class="bi bi-trash3-fill me-1"
+																aria-hidden="true"></i>
+															Permanently Delete Account
+
+													</button>
+
+													<a href="/account#delete-account-card"
+														data-enhance-nav="false"
+														class="btn btn-secondary">
+															Cancel
+													</a>
+
+											</div>
+
+									</EditForm>
+							}
+
+					</div>				
+			</div>
+
+    </div>
+  </div>
+</div>
+
+@code {
+  private ApplicationUser? CurrentUser;
+	private List<string> ErrorMessages = new();
+
+	private List<string> ProfileErrorMessages = new();
+
+	[SupplyParameterFromForm(FormName = "edit-account")]
+	private EditAccountInput? ProfileInput { get; set; }
+
+	[SupplyParameterFromQuery(Name = "usernameChanged")]
+	private bool UsernameChanged { get; set; }
+
+	[SupplyParameterFromForm(FormName = "change-password")]
+	private ChangePasswordInput? Input { get; set; }
+
+	[SupplyParameterFromQuery(Name = "passwordChanged")]
+	private bool PasswordChanged { get; set; }
+
+	[SupplyParameterFromQuery(Name = "mode")]
+	private string? Mode { get; set; }
+
+	private bool IsEditAccountMode => Mode == "profile";
+
+	private List<string> DeleteErrorMessages = new();
+
+	[SupplyParameterFromForm(FormName = "delete-account")]
+	private DeleteAccountInput? DeleteInput { get; set; }
+
+	private bool IsDeleteAccountMode => Mode == "delete";
+
+	private bool IsDemoUser =>
+			CurrentUser is not null &&
+			string.Equals(
+					CurrentUser.Email,
+					DbSeeder.DemoEmail,
+					StringComparison.OrdinalIgnoreCase);
+
+	protected override async Task OnInitializedAsync()
+	{
+		Input ??= new();
+		ProfileInput ??= new();
+		DeleteInput ??= new();
+		var authenticationState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+		CurrentUser = await UserManager.GetUserAsync(authenticationState.User);
+	}
+
+		private void HandleInvalidSubmit()
+	{
+		PasswordChanged = false;
+		ErrorMessages.Clear();
+	}
+
+	private void HandleInvalidProfileSubmit()
+	{
+			UsernameChanged = false;
+			ProfileErrorMessages.Clear();
+	}
+		private void HandleInvalidDeleteSubmit()
+	{
+			DeleteErrorMessages.Clear();
+
+			if (DeleteInput is not null)
+			{
+					DeleteInput.CurrentPassword = string.Empty;
+			}
+	}
+
+	private async Task ChangePassword()
+	{
+		ErrorMessages.Clear();
+		PasswordChanged = false;
+
+		if (CurrentUser is null || Input is null)
+		{
+			ErrorMessages.Add("Account information could not be loaded.");
+			return;
+		}
+		if (Input.CurrentPassword == Input.NewPassword)
+		{
+			ErrorMessages.Add("Your new password must be different from your current password.");
+			return;
+		}	
+
+		var result = await UserManager.ChangePasswordAsync(CurrentUser, Input.CurrentPassword, Input.NewPassword);
+
+		if (result.Succeeded)
+		{
+			await SignInManager.RefreshSignInAsync(CurrentUser);
+			Navigation.NavigateTo("/account?passwordChanged=true", forceLoad: true);
+			return;
+		}
+
+		ErrorMessages = result.Errors
+            .Select(error => error.Description)
+            .ToList();
+	}
+
+	private async Task ChangeUsername()
+	{
+			ProfileErrorMessages.Clear();
+			UsernameChanged = false;
+
+			if (CurrentUser is null || ProfileInput is null)
+			{
+					ProfileErrorMessages.Add(
+							"Account information could not be loaded.");
+
+					return;
+			}
+
+			// Determine which username the user wants to use.
+			var newUsername = ProfileInput.UseEmailAsUsername
+					? CurrentUser.Email
+					: ProfileInput.NewUsername?.Trim();
+
+			if (string.IsNullOrWhiteSpace(newUsername))
+			{
+					ProfileErrorMessages.Add(
+							"A valid username is required.");
+
+					return;
+			}
+
+			// Verify that the username is actually changing.
+			if (string.Equals(
+					newUsername,
+					CurrentUser.UserName,
+					StringComparison.Ordinal))
+			{
+					ProfileErrorMessages.Add(
+							"Your new username must be different from your current username.");
+
+					return;
+			}
+
+			// Identify the designated Demo User account.
+			var isDemoUser = string.Equals(
+					CurrentUser.Email,
+					DbSeeder.DemoEmail,
+					StringComparison.OrdinalIgnoreCase);
+
+			// Reserve the original Demo User username.
+			if (!isDemoUser && string.Equals(
+					newUsername,
+					DbSeeder.DemoName,
+					StringComparison.OrdinalIgnoreCase))
+			{
+					ProfileErrorMessages.Add(
+							"This username is reserved and cannot be used.");
+
+					return;
+			}
+
+			// Update the username through ASP.NET Core Identity.
+			var result = await UserManager.SetUserNameAsync(
+					CurrentUser,
+					newUsername);
+
+			if (result.Succeeded)
+			{
+					// Refresh the authentication cookie.
+					await SignInManager.RefreshSignInAsync(CurrentUser);
+
+					// Reload the Account Management page.
+					Navigation.NavigateTo(
+							"/account?mode=profile&usernameChanged=true",
+							forceLoad: true);
+
+					return;
+			}
+
+			// Display errors returned by ASP.NET Core Identity.
+			ProfileErrorMessages = result.Errors
+					.Select(error => error.Description)
+					.ToList();
+
+			// Restore the saved account information if the update failed.
+			await DbContext.Entry(CurrentUser).ReloadAsync();
+	}
+
+	private async Task DeleteAccount()
+	{
+			DeleteErrorMessages.Clear();
+
+			if (CurrentUser is null || DeleteInput is null)
+			{
+					DeleteErrorMessages.Add(
+							"Account information could not be loaded.");
+
+					return;
+			}
+
+			try
+			{
+					var authenticationState =
+							await AuthenticationStateProvider
+									.GetAuthenticationStateAsync();
+
+					var result = await AccountDeletionService.DeleteAccountAsync(
+							authenticationState.User,
+							DeleteInput.CurrentPassword,
+							DeleteInput.ConfirmDeletion);
+
+					if (!result.Succeeded)
+					{
+							DeleteErrorMessages = result.Errors
+									.Select(error => error.Description)
+									.ToList();
+
+							if (CurrentUser is not null)
+							{
+									await DbContext.Entry(CurrentUser).ReloadAsync();
+							}
+
+							return;
+					}
+
+					// Clear the deleted user's authentication cookie.
+					await SignInManager.SignOutAsync();
+
+					// Redirect to the Home page.
+					Navigation.NavigateTo(
+							"/?accountDeleted=true",
+							forceLoad: true);
+			}
+			finally
+			{
+					// Never retain the submitted password.
+					DeleteInput.CurrentPassword = string.Empty;
+			}
+	}
+
+	private sealed class ChangePasswordInput
+	{
+		[Required(ErrorMessage = "Current password is required.")]
+		public string CurrentPassword { get; set; } = string.Empty;
+
+		[Required(ErrorMessage = "New password is required.")]
+		[StringLength(100, MinimumLength = 6, ErrorMessage = "Password must be between 6 and 100 characters.")]
+		public string NewPassword { get; set; } = string.Empty;
+
+		[Required(ErrorMessage = "Please confirm your new password.")]
+		[Compare(nameof(NewPassword), ErrorMessage = "Passwords do not match.")]
+		public string ConfirmPassword { get; set; } = string.Empty;
+	}
+
+	private sealed class EditAccountInput : IValidatableObject
+	{
+			public string? NewUsername { get; set; }
+
+			public bool UseEmailAsUsername { get; set; }
+
+			public IEnumerable<ValidationResult> Validate(
+					ValidationContext validationContext)
+			{
+					if (UseEmailAsUsername)
+					{
+							yield break;
+					}
+
+					var username = NewUsername?.Trim() ?? string.Empty;
+
+					if (string.IsNullOrWhiteSpace(username))
+					{
+							yield return new ValidationResult(
+									"New username is required.",
+									new[] { nameof(NewUsername) });
+
+							yield break;
+					}
+
+					if (username.Length < 3 || username.Length > 30)
+					{
+							yield return new ValidationResult(
+									"Username must be between 3 and 30 characters.",
+									new[] { nameof(NewUsername) });
+					}
+
+					if (!System.Text.RegularExpressions.Regex.IsMatch(
+							username, @"^[a-zA-Z0-9_.-]+$"))
+					{
+							yield return new ValidationResult(
+									"Username may only contain letters, numbers, underscores, periods, and hyphens.",
+									new[] { nameof(NewUsername) });
+					}
+			}
+	}
+
+	private sealed class DeleteAccountInput : IValidatableObject
+	{
+			[Required(ErrorMessage = "Current password is required.")]
+			public string CurrentPassword { get; set; } = string.Empty;
+
+			public bool ConfirmDeletion { get; set; }
+
+			public IEnumerable<ValidationResult> Validate(
+					ValidationContext validationContext)
+			{
+					if (!ConfirmDeletion)
+					{
+							yield return new ValidationResult(
+									"You must confirm permanent account deletion.",
+									new[] { nameof(ConfirmDeletion) });
+					}
+			}
+	}
+
+}

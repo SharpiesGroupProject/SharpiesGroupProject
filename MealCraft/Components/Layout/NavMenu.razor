@@ -45,6 +45,28 @@
 
         <AuthorizeView>
             <Authorized>
+                @{
+                    var username = context.User.Identity?.Name;
+
+                    var displayName = string.IsNullOrWhiteSpace(username)
+                        || username.Contains('@')
+                            ? "@user"
+                            : username;
+                }
+                <div class="nav-item px-3">
+                    <NavLink class="nav-link" href="account">
+                        <span class="bi bi-person-circle" aria-hidden="true"></span>
+                        <div class="account-nav-text">
+                            <div class="small fw-bold text-break d-flex align-items-center gap-2">
+                                <span class="username-lines" aria-hidden="true"></span>
+                                <span>@displayName</span>
+                                <i class="bi bi-check-lg ms-1 mb-1" aria-hidden="true"></i>
+                            </div>
+                            <div>Account Management</div>                            
+                        </div>
+                    </NavLink>
+                </div>
+
                 <div class="nav-item px-3">
                     <form method="post" action="/logout">
                         <AntiforgeryToken />
