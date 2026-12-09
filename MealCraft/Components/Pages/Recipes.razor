@@ -10,27 +10,29 @@
 @using Microsoft.AspNetCore.Components.Authorization
 @inject IDbContextFactory<MealCraftDbContext> DbFactory
 @inject AuthenticationStateProvider AuthenticationStateProvider
-<PageTitle>Recipes - MealCraft</PageTitle>
+@using MealCraft.Components.Pages
 
-<div class="recipe-heading">
-    <h1>Recipe Management</h1>
+<PageTitle>Recipes - MealCraft</PageTitle>
 
 @if (!showForm)
 {
-    <button class="btn btn-primary mb-3" @onclick="OpenForm" disabled="@(userId is null)">Add Recipe</button>
-}
-</div>
+    <div class="recipe-heading">
+        <h1>Recipe Management</h1>
 
-@if (userId is null)
-{
-    <div class="alert alert-danger" role="alert">
-        Your user account could not be determined. Recipes cannot be added.
+        <button class="btn btn-primary mb-3" @onclick="OpenForm" disabled="@(userId is null)">Add Recipe</button>
     </div>
-}
 
-@if (!string.IsNullOrEmpty(successMessage))
-{
-    <div class="alert alert-success" role="status">@successMessage</div>
+    @if (userId is null)
+    {
+        <div class="alert alert-danger" role="alert">
+            Your user account could not be determined. Recipes cannot be added.
+        </div>
+    }
+
+    @if (!string.IsNullOrEmpty(successMessage))
+    {
+        <div class="alert alert-success" role="status">@successMessage</div>
+    }
 }
 
 @if (showForm)
@@ -103,8 +105,6 @@
             </div>
         </div>
 
-        @if (!isEditing)
-        {
         <h3 class="h5">Ingredients <span class="text-danger" aria-hidden="true">*</span></h3>
         <p class="form-text">Add at least one ingredient. Ingredient names are required; quantities default to 1.</p>
         <div class="card card-body mb-3">
@@ -149,8 +149,8 @@
             }
         </div>
 
-        <h4 class="h6">New ingredients</h4>
-        <p class="form-text">New ingredient names will also be added to the product catalog when you save the recipe.</p>
+        <h4 class="h6">Ingredient details</h4>
+        <p class="form-text">Ingredient changes are saved with the recipe. New ingredient names are also added to the product catalog.</p>
         @foreach (var ingredient in newRecipe.Ingredients)
         {
             <div class="ingredient-row mb-2" @key="ingredient">
@@ -163,7 +163,7 @@
                 </div>
                 <div class="ingredient-name">
                     <InputText class="form-control" placeholder="Name *" @bind-Value="ingredient.Name"
-                               disabled="@(ingredient.ProductId is not null)" />
+                           disabled="@(ingredient.Id == 0 && ingredient.ProductId is not null)" />
                 </div>
                 <div class="ingredient-remove">
                     <button type="button" class="btn btn-outline-danger" @onclick="() => RemoveIngredient(ingredient)">Remove</button>
@@ -173,11 +173,6 @@
         <div class="mb-3">
             <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="AddIngredient">Add ingredient</button>
         </div>
-        }
-        else
-        {
-            <p class="form-text">Ingredients are edited in the Ingredients panel next to the recipe.</p>
-        }
 
         <div class="mb-3">
             <label class="form-label">Cooking instructions (one step per line) <span class="text-danger" aria-hidden="true">*</span></label>
@@ -203,34 +198,36 @@
     </EditForm>
 }
 
-@if (recipes.Count > 0)
+@if (!showForm)
 {
-    <div class="mb-3">
-        <label for="recipe-search" class="form-label">Search recipes</label>
-        <div class="input-group">
-            <input id="recipe-search" type="search" class="form-control"
-                   value="@recipeSearch" @oninput="HandleRecipeSearchInput"
-                   placeholder="Search by title, description, tag, or ingredient" />
-            @if (!string.IsNullOrEmpty(recipeSearch))
-            {
-                <button type="button" class="btn btn-outline-secondary" @onclick="ClearRecipeSearch">
-                    Clear
-                </button>
-            }
+    @if (recipes.Count > 0)
+    {
+        <div class="mb-3">
+            <label for="recipe-search" class="form-label">Search recipes</label>
+            <div class="input-group">
+                <input id="recipe-search" type="search" class="form-control"
+                       value="@recipeSearch" @oninput="HandleRecipeSearchInput"
+                       placeholder="Search by title, description, tag, or ingredient" />
+                @if (!string.IsNullOrEmpty(recipeSearch))
+                {
+                    <button type="button" class="btn btn-outline-secondary" @onclick="ClearRecipeSearch">
+                        Clear
+                    </button>
+                }
+            </div>
         </div>
-    </div>
 
-    <button type="button" class="btn btn-primary mb-3" @onclick="ToggleRecipeFilters"
-            aria-expanded="@(showRecipeFilters ? "true" : "false")"
-            aria-controls="recipe-filter-controls">
-        Filters
-    </button>
+        <button type="button" class="btn btn-primary mb-3" @onclick="ToggleRecipeFilters"
+                aria-expanded="@(showRecipeFilters ? "true" : "false")"
+                aria-controls="recipe-filter-controls">
+            Filters
+        </button>
 
-    <section id="recipe-filter-controls" class="recipe-filters mb-4" aria-label="Recipe filters"
-             hidden="@(!showRecipeFilters)">
-        <div class="card card-body mb-3">
-            <h2 class="h6">Filter recipes</h2>
-            <div class="row g-3">
+        <section id="recipe-filter-controls" class="recipe-filters mb-4" aria-label="Recipe filters"
+                 hidden="@(!showRecipeFilters)">
+            <div class="card card-body mb-3">
+                <h2 class="h6">Filter recipes</h2>
+                <div class="row g-3">
                 <div class="col-12 col-sm-6 col-lg-3">
                     <label for="recipe-tag-filter" class="form-label">Tag</label>
                     <select id="recipe-tag-filter" class="form-select"
@@ -294,101 +291,102 @@
                         Clear search and filters
                     </button>
                 </div>
+                </div>
             </div>
-        </div>
-    </section>
-}
+        </section>
+    }
 
-<div class="recipe-layout">
-    <section class="recipe-list-panel" aria-label="Recipe list">
-        @if (recipes.Count == 0)
-        {
-            <p class="text-muted">No recipes found in the database.</p>
-        }
-        else
-        {
-
-            @if (!FilteredRecipes.Any())
+    <div class="recipe-layout">
+        <section class="recipe-list-panel" aria-label="Recipe list">
+            @if (recipes.Count == 0)
             {
-                <p class="text-muted">No recipes match your search.</p>
+                <p class="text-muted">No recipes found in the database.</p>
             }
             else
             {
-                <div class="list-group">
-                    @foreach (var recipe in FilteredRecipes)
-                    {
-                        <button type="button"
-                                class="list-group-item list-group-item-action @(selectedRecipe == recipe ? "active" : "")"
-                                @onclick="() => SelectRecipe(recipe)"
-                                disabled="@showForm">
-                            <div class="fw-bold">@recipe.Title</div>
-                            <small>@string.Join(", ", recipe.Tags)</small>
-                        </button>
-                    }
-                </div>
-            }
-        }
-    </section>
 
-    <section class="recipe-detail-panel" aria-label="Selected recipe details">
-        @if (selectedRecipe is null)
-        {
-            <p class="text-muted">Select a recipe to view its details.</p>
-        }
-        else
-        {
-            <div class="recipe-detail-heading">
-                <h2>@selectedRecipe.Title</h2>
-                <div class="recipe-detail-actions">
-                    <button type="button" class="btn btn-outline-primary btn-sm" @onclick="StartEditing">Edit recipe</button>
-                    @if (!showForm)
-                    {
-                        <button type="button" class="btn btn-outline-danger btn-sm" @onclick="ShowDeleteOptions">Delete recipe</button>
-                    }
-                </div>
-            </div>
-
-            @if (showDeleteOptions)
-            {
-                <div class="card card-body border-danger mb-3">
-                    <p class="mb-2">Delete "@selectedRecipe.Title"? Its recipe-specific ingredient rows will be removed.</p>
-                    <div class="form-check mb-3">
-                        <InputCheckbox id="delete-unused-products" class="form-check-input" @bind-Value="deleteUnusedProducts" />
-                        <label class="form-check-label" for="delete-unused-products">
-                            Also delete catalog products used only by this recipe
-                        </label>
-                        <div class="form-text">Products used by other recipes will be kept. Leave unchecked to keep all catalog products.</div>
-                    </div>
-                    @if (deleteError is not null)
-                    {
-                        <div class="alert alert-danger" role="alert">@deleteError</div>
-                    }
-                    <div>
-                        <button type="button" class="btn btn-danger me-2" @onclick="DeleteSelectedRecipeAsync">Confirm delete</button>
-                        <button type="button" class="btn btn-secondary" @onclick="CancelDelete">Cancel</button>
-                    </div>
-                </div>
-            }
-
-            <p>@selectedRecipe.Description</p>
-            <p class="recipe-meta">
-                Prep: @selectedRecipe.PrepTimeMinutes min |
-                Cook: @selectedRecipe.CookTimeMinutes min |
-                Serves: @selectedRecipe.Servings
-            </p>
-
-            <RecipeIngredientManager RecipeId="selectedRecipe.Id" OnChanged="OnIngredientsChangedAsync" />
-
-            <h3 class="h5">Instructions</h3>
-            <ol>
-                @foreach (var step in SplitSteps(selectedRecipe.Instructions))
+                @if (!FilteredRecipes.Any())
                 {
-                    <li>@step</li>
+                    <p class="text-muted">No recipes match your search.</p>
                 }
-            </ol>
-        }
-    </section>
-</div>
+                else
+                {
+                    <div class="list-group">
+                        @foreach (var recipe in FilteredRecipes)
+                        {
+                            <button type="button"
+                                    class="list-group-item list-group-item-action @(selectedRecipe == recipe ? "active" : "")"
+                                    @onclick="() => SelectRecipe(recipe)"
+                                    disabled="@showForm">
+                                <div class="fw-bold">@recipe.Title</div>
+                                <small>@string.Join(", ", recipe.Tags)</small>
+                            </button>
+                        }
+                    </div>
+                }
+            }
+        </section>
+
+        <section class="recipe-detail-panel" aria-label="Selected recipe details">
+            @if (selectedRecipe is null)
+            {
+                <p class="text-muted">Select a recipe to view its details.</p>
+            }
+            else
+            {
+                <div class="recipe-detail-heading">
+                    <h2>@selectedRecipe.Title</h2>
+                    <div class="recipe-detail-actions">
+                        <button type="button" class="btn btn-outline-primary btn-sm" @onclick="StartEditing">Edit recipe</button>
+                        @if (!showForm)
+                        {
+                            <button type="button" class="btn btn-outline-danger btn-sm" @onclick="ShowDeleteOptions">Delete recipe</button>
+                        }
+                    </div>
+                </div>
+
+                @if (showDeleteOptions)
+                {
+                    <div class="card card-body border-danger mb-3">
+                        <p class="mb-2">Delete "@selectedRecipe.Title"? Its recipe-specific ingredient rows will be removed.</p>
+                        <div class="form-check mb-3">
+                            <InputCheckbox id="delete-unused-products" class="form-check-input" @bind-Value="deleteUnusedProducts" />
+                            <label class="form-check-label" for="delete-unused-products">
+                                Also delete catalog products used only by this recipe
+                            </label>
+                            <div class="form-text">Products used by other recipes will be kept. Leave unchecked to keep all catalog products.</div>
+                        </div>
+                        @if (deleteError is not null)
+                        {
+                            <div class="alert alert-danger" role="alert">@deleteError</div>
+                        }
+                        <div>
+                            <button type="button" class="btn btn-danger me-2" @onclick="DeleteSelectedRecipeAsync">Confirm delete</button>
+                            <button type="button" class="btn btn-secondary" @onclick="CancelDelete">Cancel</button>
+                        </div>
+                    </div>
+                }
+
+                <p>@selectedRecipe.Description</p>
+                <p class="recipe-meta">
+                    Prep: @selectedRecipe.PrepTimeMinutes min |
+                    Cook: @selectedRecipe.CookTimeMinutes min |
+                    Serves: @selectedRecipe.Servings
+                </p>
+
+                <RecipeIngredientManager RecipeId="selectedRecipe.Id" OnChanged="OnIngredientsChangedAsync" />
+
+                <h3 class="h5">Instructions</h3>
+                <ol>
+                    @foreach (var step in SplitSteps(selectedRecipe.Instructions))
+                    {
+                        <li>@step</li>
+                    }
+                </ol>
+            }
+        </section>
+    </div>
+}
 
 @code {
     private List<Recipe> recipes = [];
@@ -640,33 +638,30 @@
             errors.Add("Servings must be between 1 and 100.");
         }
 
-        if (!isEditing)
+        var namedIngredients = newRecipe.Ingredients
+            .Where(ingredient => !string.IsNullOrWhiteSpace(ingredient.Name))
+            .ToList();
+        if (namedIngredients.Count == 0)
         {
-            var namedIngredients = newRecipe.Ingredients
-                .Where(ingredient => !string.IsNullOrWhiteSpace(ingredient.Name))
-                .ToList();
-            if (namedIngredients.Count == 0)
+            errors.Add("Add at least one ingredient.");
+        }
+        else
+        {
+            if (namedIngredients.Any(ingredient => ingredient.Name.Trim().Length > 120))
             {
-                errors.Add("Add at least one ingredient.");
+                errors.Add("Ingredient names must be 120 characters or fewer.");
             }
-            else
+
+            if (namedIngredients.Any(ingredient => ingredient.Unit.Trim().Length > 50))
             {
-                if (namedIngredients.Any(ingredient => ingredient.Name.Trim().Length > 120))
-                {
-                    errors.Add("Ingredient names must be 120 characters or fewer.");
-                }
+                errors.Add("Ingredient units must be 50 characters or fewer.");
+            }
 
-                if (namedIngredients.Any(ingredient => ingredient.Unit.Trim().Length > 50))
-                {
-                    errors.Add("Ingredient units must be 50 characters or fewer.");
-                }
-
-                if (namedIngredients.Any(ingredient =>
-                        !ingredientQuantityInputs.TryGetValue(ingredient, out var quantityInput)
-                        || !TryParseQuantity(quantityInput, out _)))
-                {
-                    errors.Add("Enter a quantity between 0.01 and 100000 for each ingredient.");
-                }
+            if (namedIngredients.Any(ingredient =>
+                    !ingredientQuantityInputs.TryGetValue(ingredient, out var quantityInput)
+                    || !TryParseQuantity(quantityInput, out _)))
+            {
+                errors.Add("Enter a quantity between 0.01 and 100000 for each ingredient.");
             }
         }
 
@@ -710,7 +705,19 @@
             PrepTimeMinutes = selectedRecipe.PrepTimeMinutes,
             CookTimeMinutes = selectedRecipe.CookTimeMinutes,
             Servings = selectedRecipe.Servings,
-            Instructions = selectedRecipe.Instructions
+            Instructions = selectedRecipe.Instructions,
+            Ingredients = selectedRecipe.Ingredients
+                .OrderBy(ingredient => ingredient.DisplayOrder)
+                .Select(ingredient => new Ingredient
+                {
+                    Id = ingredient.Id,
+                    ProductId = ingredient.ProductId,
+                    Name = ingredient.Name,
+                    Quantity = ingredient.Quantity,
+                    Unit = ingredient.Unit,
+                    DisplayOrder = ingredient.DisplayOrder
+                })
+                .ToList()
         };
         ingredientQuantityInputs.Clear();
         foreach (var ingredient in newRecipe.Ingredients)
@@ -866,27 +873,26 @@
     {
         ClearFormErrors();
 
-        if (!isEditing)
+        // Drop blank ingredient rows before validating either new or edited recipes.
+        foreach (var ingredient in newRecipe.Ingredients
+                     .Where(i => string.IsNullOrWhiteSpace(i.Name))
+                     .ToList())
         {
-            // Drop blank ingredient rows before validating.
-            foreach (var ingredient in newRecipe.Ingredients
-                         .Where(i => string.IsNullOrWhiteSpace(i.Name))
-                         .ToList())
-            {
-                RemoveIngredient(ingredient);
-            }
+            RemoveIngredient(ingredient);
+        }
 
-            validationErrors = GetRecipeValidationErrors();
-            if (validationErrors.Count > 0)
-            {
-                return;
-            }
+        validationErrors = GetRecipeValidationErrors();
+        if (validationErrors.Count > 0)
+        {
+            return;
         }
 
         foreach (var ingredient in newRecipe.Ingredients)
         {
             ingredient.Name = ingredient.Name.Trim();
             ingredient.Unit = ingredient.Unit.Trim();
+            ingredient.ProductId = null;
+            ingredient.Product = null;
 
             if (!ingredientQuantityInputs.TryGetValue(ingredient, out var quantityInput)
                 || !TryParseQuantity(quantityInput, out var quantity))
@@ -953,6 +959,7 @@
             if (isEditing)
             {
                 recipeToSave = await db.Recipes
+                    .Include(recipe => recipe.Ingredients)
                     .Include(recipe => recipe.RecipeTags)
                     .SingleAsync(recipe => recipe.Id == newRecipe.Id && recipe.UserId == userId);
 
@@ -962,6 +969,35 @@
                 recipeToSave.CookTimeMinutes = newRecipe.CookTimeMinutes;
                 recipeToSave.Servings = newRecipe.Servings;
                 recipeToSave.Instructions = newRecipe.Instructions;
+
+                var retainedIngredientIds = newRecipe.Ingredients
+                    .Where(ingredient => ingredient.Id != 0)
+                    .Select(ingredient => ingredient.Id)
+                    .ToHashSet();
+                var removedIngredients = recipeToSave.Ingredients
+                    .Where(ingredient => !retainedIngredientIds.Contains(ingredient.Id))
+                    .ToList();
+                db.RecipeIngredients.RemoveRange(removedIngredients);
+
+                for (var index = 0; index < newRecipe.Ingredients.Count; index++)
+                {
+                    var editedIngredient = newRecipe.Ingredients[index];
+                    var ingredientToSave = editedIngredient.Id == 0
+                        ? new Ingredient { RecipeId = recipeToSave.Id }
+                        : recipeToSave.Ingredients.Single(ingredient => ingredient.Id == editedIngredient.Id);
+
+                    ingredientToSave.Name = editedIngredient.Name;
+                    ingredientToSave.Quantity = editedIngredient.Quantity;
+                    ingredientToSave.Unit = editedIngredient.Unit;
+                    ingredientToSave.ProductId = editedIngredient.ProductId;
+                    ingredientToSave.Product = editedIngredient.Product;
+                    ingredientToSave.DisplayOrder = index + 1;
+
+                    if (editedIngredient.Id == 0)
+                    {
+                        recipeToSave.Ingredients.Add(ingredientToSave);
+                    }
+                }
 
                 var desiredTags = newRecipe.Tags.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
                 foreach (var existingTag in recipeToSave.RecipeTags.ToList())
@@ -1002,7 +1038,7 @@
         }
         catch (DbUpdateException)
         {
-            SetFormError("The recipe could not be saved because of a database error. Please review the recipe and try again.");
+            SetFormError("The recipe could not be saved. An ingredient you removed may still be referenced by a grocery list, or another database constraint may have been violated.");
         }
     }
 

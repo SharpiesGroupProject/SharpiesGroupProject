@@ -112,6 +112,26 @@
     private string? successMessage;
 
     private RenderFragment RenderFields(bool suggestProducts) => @<div class="row g-2 mb-2">
+        @if (products.Count > 0)
+        {
+            <div class="col-12">
+                <label for="existing-product-select" class="form-label">Use an existing product (optional)</label>
+                <InputSelect id="existing-product-select" class="form-select"
+                             @bind-Value="draft.Name" @bind:after="ApplySelectedProduct">
+                    <option value="">Choose an existing product</option>
+                    @foreach (var product in products)
+                    {
+                        <option value="@product.Name">
+                            @product.Name
+                            @if (!string.IsNullOrWhiteSpace(product.DefaultUnit))
+                            {
+                                <text>(@product.DefaultUnit)</text>
+                            }
+                        </option>
+                    }
+                </InputSelect>
+            </div>
+        }
         <div class="col-3">
             <InputNumber class="form-control" placeholder="Qty" aria-label="Quantity" @bind-Value="draft.Quantity" />
         </div>
@@ -167,6 +187,16 @@
         editingId = null;
         deletingId = null;
         errorMessage = null;
+    }
+
+    private void ApplySelectedProduct()
+    {
+        var product = products.FirstOrDefault(candidate =>
+            string.Equals(candidate.Name, draft.Name, StringComparison.OrdinalIgnoreCase));
+        if (product is not null)
+        {
+            draft.Unit = product.DefaultUnit ?? string.Empty;
+        }
     }
 
     private async Task AddAsync()
