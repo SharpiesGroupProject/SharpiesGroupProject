@@ -10,12 +10,13 @@ public class Ingredient
     public int RecipeId { get; set; }
     public int? ProductId { get; set; }
 
-    [Required]
+    [Required, StringLength(120)]
     public string Name { get; set; } = string.Empty;
 
-    [Range(0, double.MaxValue)]
+    [Range(typeof(decimal), "0.01", "100000")]
     public decimal Quantity { get; set; }
 
+    [StringLength(50)]
     public string Unit { get; set; } = string.Empty;
     public int DisplayOrder { get; set; }
 

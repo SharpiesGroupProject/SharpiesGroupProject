@@ -27,6 +27,11 @@
         }
         else
         {
+            @if (ingredients.Count == 1)
+            {
+                <p class="form-text">A recipe must have at least one ingredient. Add another before removing this one.</p>
+            }
+
             <ul class="list-group mb-3">
                 @foreach (var ingredient in ingredients)
                 {
@@ -55,7 +60,17 @@
                                     else
                                     {
                                         <button type="button" class="btn btn-outline-primary btn-sm me-1" @onclick="() => StartEdit(ingredient)">Edit</button>
-                                        <button type="button" class="btn btn-outline-danger btn-sm" @onclick="() => StartDelete(ingredient)">Remove</button>
+                                        @if (ingredients.Count > 1)
+                                        {
+                                            <button type="button" class="btn btn-outline-danger btn-sm" @onclick="() => StartDelete(ingredient)">Remove</button>
+                                        }
+                                        else
+                                        {
+                                            <button type="button" class="btn btn-outline-danger btn-sm" disabled
+                                                    title="A recipe must have at least one ingredient.">
+                                                Remove
+                                            </button>
+                                        }
                                     }
                                 </span>
                             </div>
@@ -83,6 +98,10 @@
         {
             <div class="alert alert-danger mt-3" role="alert">@errorMessage</div>
         }
+        @if (successMessage is not null)
+        {
+            <div class="alert alert-success mt-3" role="status">@successMessage</div>
+        }
     }
 </section>
 
@@ -100,8 +119,29 @@
     private int? editingId;
     private int? deletingId;
     private string? errorMessage;
+    private string? successMessage;
 
     private RenderFragment RenderFields(bool suggestProducts) => @<div class="row g-2 mb-2">
+        @if (products.Count > 0)
+        {
+            <div class="col-12">
+                <label for="existing-product-select" class="form-label">Use an existing product (optional)</label>
+                <InputSelect id="existing-product-select" class="form-select"
+                             @bind-Value="draft.Name" @bind:after="ApplySelectedProduct">
+                    <option value="">Choose an existing product</option>
+                    @foreach (var product in products)
+                    {
+                        <option value="@product.Name">
+                            @product.Name
+                            @if (!string.IsNullOrWhiteSpace(product.DefaultUnit))
+                            {
+                                <text>(@product.DefaultUnit)</text>
+                            }
+                        </option>
+                    }
+                </InputSelect>
+            </div>
+        }
         <div class="col-3">
             <InputNumber class="form-control" placeholder="Qty" aria-label="Quantity" @bind-Value="draft.Quantity" />
         </div>
@@ -151,7 +191,7 @@
         }
 
         return userId;
-    }   
+    }
 
     private async Task<bool> RecipeBelongsToUserAsync(
         MealCraftDbContext db,
@@ -208,9 +248,19 @@
         errorMessage = null;
     }
 
+    private void ApplySelectedProduct()
+    {
+        var product = products.FirstOrDefault(candidate =>
+            string.Equals(candidate.Name, draft.Name, StringComparison.OrdinalIgnoreCase));
+        if (product is not null)
+        {
+            draft.Unit = product.DefaultUnit ?? string.Empty;
+        }
+    }
+
     private async Task AddAsync()
     {
-        await SaveAsync(async (db, recipeId, userId) =>
+        await SaveAsync("Ingredient added successfully.", async (db, recipeId, userId) =>
         {
             var product = await ResolveProductAsync(
                 db, draft, userId);
@@ -236,6 +286,7 @@
 
     private void StartEdit(Ingredient ingredient)
     {
+        successMessage = null;
         editingId = ingredient.Id;
         deletingId = null;
         errorMessage = null;
@@ -257,8 +308,7 @@
     private async Task SaveEditAsync()
     {
         var id = editingId;
-
-        await SaveAsync(async (db, recipeId, userId) =>
+        await SaveAsync("Ingredient updated successfully.", async (db, recipeId, userId) =>
         {
             var ingredient = await db.RecipeIngredients
                 .SingleOrDefaultAsync(candidate =>
@@ -280,6 +330,7 @@
 
     private void StartDelete(Ingredient ingredient)
     {
+        successMessage = null;
         deletingId = ingredient.Id;
         errorMessage = null;
     }
@@ -289,27 +340,31 @@
     private async Task DeleteAsync()
     {
         var id = deletingId;
-
-        await SaveAsync(async (db, recipeId, userId) =>
+        await SaveAsync("Ingredient deleted successfully.", async (db, recipeId, userId) =>
         {
             var ingredient = await db.RecipeIngredients
                 .SingleOrDefaultAsync(candidate =>
                     candidate.Id == id &&
                     candidate.RecipeId == recipeId &&
-                    candidate.Recipe.UserId == userId);
-
-            if (ingredient is not null)
+                    candidate.Recipe.UserId == userId)
+                ?? throw new InvalidOperationException("This ingredient no longer exists. Reload the page and try again.");
+            var ingredientCount = await db.RecipeIngredients
+                .CountAsync(candidate => candidate.RecipeId == recipeId);
+            if (ingredientCount <= 1)
             {
-                db.RecipeIngredients.Remove(ingredient);
+                throw new InvalidOperationException(
+                    "A recipe must have at least one ingredient. Add another ingredient before removing this one.");
             }
+
+            db.RecipeIngredients.Remove(ingredient);
         });
     }
 
     // Runs one database change, then reloads from SQLite so the list always reflects what was persisted.
-    private async Task SaveAsync(
-        Func<MealCraftDbContext, int, string, Task> change)
+    private async Task SaveAsync(string successText, Func<MealCraftDbContext, int, string, Task> change)
     {
         errorMessage = null;
+        successMessage = null;
 
         var recipeId = RecipeId;
         var userId = await GetValidatedUserIdAsync();
@@ -318,7 +373,6 @@
         {
             return;
         }
-
         try
         {
             await using (var db = DbFactory.CreateDbContext())
@@ -339,6 +393,7 @@
             ResetState();
             await LoadAsync();
             await OnChanged.InvokeAsync();
+            successMessage = successText;
         }
         catch (InvalidOperationException ex)
         {
@@ -365,8 +420,7 @@
         }
     }
 
-    
-    // Ingredients point at a Product from the authenticated recipe owner's catalog; reuse it by name or create it on demand.    
+    // Ingredients point at a Product from the authenticated recipe owner's catalog; reuse it by name or create it on demand.
     private async Task<Product> ResolveProductAsync(
         MealCraftDbContext db,
         IngredientDraft input,
@@ -421,7 +475,7 @@
         [StringLength(120)]
         public string Name { get; set; } = string.Empty;
 
-        [Range(typeof(decimal), "0.01", "100000", ErrorMessage = "Quantity must be greater than 0.")]
+        [Range(typeof(decimal), "0.01", "100000", ErrorMessage = "Quantity must be between 0.01 and 100000.")]
         public decimal Quantity { get; set; }
 
         [StringLength(50)]
