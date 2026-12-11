@@ -1,5 +1,7 @@
 # Sharpies Group Project
 
+[Production Website](https://app-mealcraft-prod-a3epehfab0ghdrha.westus-01.azurewebsites.net/)
+
 ## Local database setup
 
 Run `./scripts/Setup-Database.ps1` from PowerShell to create or update the local SQLite database using the EF Core migrations. The script installs or updates the matching `dotnet-ef` tool if needed. Start the app afterward; it applies migrations and seeds demo data automatically. The generated `MealCraft/mealcraft.db` file is ignored by Git.
